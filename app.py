@@ -1062,6 +1062,10 @@ def achievements():
 @login_required
 def notifications():
     """Render the dedicated Notifications page listing all user alerts."""
+    notif_filter = request.args.get("filter", "All")
+    if notif_filter not in ("All", "Unread"):
+        notif_filter = "All"
+
     conn = get_db_connection()
     try:
         user_id = session["user_id"]
@@ -1074,6 +1078,12 @@ def notifications():
             """,
             (user_id,),
         ).fetchall()
+        if notif_filter == "Unread":
+            filtered_notifications = [
+                n for n in all_notifications if n["is_read"] == 0
+            ]
+        else:
+            filtered_notifications = all_notifications
     finally:
         conn.close()
 
@@ -1081,8 +1091,10 @@ def notifications():
         "notifications.html",
         active_page="notifications",
         user=user,
-        notifications=all_notifications,
-        all_notifications=all_notifications,
+        notifications=filtered_notifications,
+        all_notifications=filtered_notifications,
+        total_notifications=len(all_notifications),
+        notif_filter=notif_filter,
         unread_count=unread_count,
     )
 
@@ -1104,6 +1116,39 @@ def mark_notifications_read():
     if _wants_json_response():
         return jsonify({"status": "ok"})
     flash("All notifications marked as read.", "info")
+    return redirect(request.referrer or url_for("notifications"))
+
+
+@app.route("/notifications/<int:notif_id>/read", methods=["POST"])
+@login_required
+def mark_single_notification_read(notif_id: int):
+    """Mark one owned notification as read."""
+    conn = get_db_connection()
+    try:
+        conn.execute(
+            "UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?",
+            (notif_id, session["user_id"]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return redirect(request.referrer or url_for("notifications"))
+
+
+@app.route("/notifications/<int:notif_id>/delete", methods=["POST"])
+@login_required
+def delete_notification(notif_id: int):
+    """Dismiss an owned notification from the user's feed."""
+    conn = get_db_connection()
+    try:
+        conn.execute(
+            "DELETE FROM notifications WHERE id = ? AND user_id = ?",
+            (notif_id, session["user_id"]),
+        )
+        conn.commit()
+        flash("Notification dismissed.", "info")
+    finally:
+        conn.close()
     return redirect(request.referrer or url_for("notifications"))
 
 

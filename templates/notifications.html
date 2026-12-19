@@ -5,6 +5,7 @@
 
 {% block content %}
 {% set notif_items = all_notifications if all_notifications is defined else notifications %}
+{% set current_filter = notif_filter if notif_filter is defined else 'All' %}
 
 <section class="page-action-header">
   <div>
@@ -28,8 +29,9 @@
 
 <section class="card">
   <div class="toolbar" style="margin-bottom: 18px;">
-    <div style="font-size: 0.9rem; font-weight: 600; color: var(--text-muted);">
-      All Updates ({{ notif_items|length }})
+    <div class="filter-tabs" role="tablist">
+      <a href="{{ url_for('notifications', filter='All') }}" class="filter-tab {% if current_filter == 'All' %}active{% endif %}">All</a>
+      <a href="{{ url_for('notifications', filter='Unread') }}" class="filter-tab {% if current_filter == 'Unread' %}active{% endif %}">Unread</a>
     </div>
     <div class="search-box">
       <span class="search-icon">
@@ -63,9 +65,18 @@
         </div>
       </div>
 
-      {% if n.is_read == 0 %}
-      <span class="badge badge-primary">New</span>
-      {% endif %}
+      <div class="item-actions">
+        {% if n.is_read == 0 %}
+        <form method="POST" action="{{ url_for('mark_single_notification_read', notif_id=n.id) }}">
+          <button type="submit" class="btn btn-secondary btn-sm">Mark read</button>
+        </form>
+        {% endif %}
+        <form method="POST" action="{{ url_for('delete_notification', notif_id=n.id) }}">
+          <button type="submit" class="btn btn-ghost btn-sm" title="Dismiss notification" aria-label="Dismiss notification">
+            <svg class="feather-icon sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </form>
+      </div>
     </div>
     {% else %}
     <div class="empty-state">No notifications yet. Complete a task or habit to get companion updates!</div>

@@ -80,12 +80,12 @@
     <!-- Right Auth Form Panel -->
     <section class="auth-form-panel">
       <div class="auth-tabs" role="tablist">
-        <button type="button" class="auth-tab active" data-auth-tab="login">Login</button>
-        <button type="button" class="auth-tab" data-auth-tab="register">Create Account</button>
+        <button type="button" class="auth-tab {% if active_tab != 'register' %}active{% endif %}" data-auth-tab="login">Login</button>
+        <button type="button" class="auth-tab {% if active_tab == 'register' %}active{% endif %}" data-auth-tab="register">Create Account</button>
       </div>
 
       <!-- Login Panel -->
-      <form method="POST" action="{{ url_for('auth') }}" data-auth-panel="login" class="form-grid" style="grid-template-columns: 1fr;">
+      <form method="POST" action="{{ url_for('auth') }}" data-auth-panel="login" class="form-grid {% if active_tab == 'register' %}hidden{% endif %}" style="grid-template-columns: 1fr;">
         <input type="hidden" name="action" value="login">
 
         <div class="form-group">
@@ -117,9 +117,13 @@
             <input type="checkbox" name="remember_me" value="1">
             <span>Remember me</span>
           </label>
-          <button type="button" class="link-accent" style="background:none;border:none;cursor:pointer;" onclick="alert('Use One-Click Demo Login below or sign in with roshini@example.com / password123.');">
+          <button type="button" id="forgotPasswordBtn" class="link-accent" style="background:none;border:none;cursor:pointer;">
             Forgot Password?
           </button>
+        </div>
+
+        <div id="forgotPasswordHint" class="hidden" style="padding:10px 12px; border-radius:10px; background:var(--primary-soft); font-size:0.8rem; color:var(--text-main);">
+          Use <strong>One-Click Demo Login</strong> below or sign in with <strong>roshini@example.com</strong> / <strong>password123</strong>.
         </div>
 
         <button type="submit" class="btn btn-primary" style="width: 100%;">Login</button>
@@ -131,7 +135,7 @@
       </form>
 
       <!-- Create Account Panel -->
-      <form method="POST" action="{{ url_for('auth') }}" data-auth-panel="register" class="form-grid hidden" style="grid-template-columns: 1fr;">
+      <form method="POST" action="{{ url_for('auth') }}" data-auth-panel="register" class="form-grid {% if active_tab != 'register' %}hidden{% endif %}" style="grid-template-columns: 1fr;">
         <input type="hidden" name="action" value="register">
 
         <div class="form-group">

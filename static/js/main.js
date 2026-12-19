@@ -302,13 +302,27 @@
     /* Profile "Change Password" reveal button */
     const revealPwdBtn = document.getElementById("revealPasswordBtn");
     const pwdFieldWrap = document.getElementById("passwordChangeWrap");
+    const pwdMaskHint = document.getElementById("passwordMaskHint");
     if (revealPwdBtn && pwdFieldWrap) {
       revealPwdBtn.addEventListener("click", () => {
         pwdFieldWrap.classList.toggle("hidden");
+        const isShowing = !pwdFieldWrap.classList.contains("hidden");
+        if (pwdMaskHint) {
+          pwdMaskHint.classList.toggle("hidden", isShowing);
+        }
         const input = document.getElementById("profPassword");
-        if (!pwdFieldWrap.classList.contains("hidden") && input) {
+        if (isShowing && input) {
           input.focus();
         }
+      });
+    }
+
+    /* Inline "Forgot Password?" helper on Auth screen */
+    const forgotPwdBtn = document.getElementById("forgotPasswordBtn");
+    const forgotPwdHint = document.getElementById("forgotPasswordHint");
+    if (forgotPwdBtn && forgotPwdHint) {
+      forgotPwdBtn.addEventListener("click", () => {
+        forgotPwdHint.classList.toggle("hidden");
       });
     }
   }

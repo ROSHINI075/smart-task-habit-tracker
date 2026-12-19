@@ -383,6 +383,20 @@ class SmartTrackerTestCase(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertIn(b"Welcome Alex Rivera", page.data)
 
+        unread_page = self.client.get("/notifications?filter=Unread")
+        self.assertEqual(unread_page.status_code, 200)
+        self.assertIn(b"Welcome Alex Rivera", unread_page.data)
+
+        conn = database.get_db_connection()
+        notif_id = conn.execute(
+            "SELECT id FROM notifications WHERE user_id = ? LIMIT 1",
+            (user_id,),
+        ).fetchone()["id"]
+        conn.close()
+
+        single_resp = self.client.post(f"/notifications/{notif_id}/read", follow_redirects=False)
+        self.assertEqual(single_resp.status_code, 302)
+
         mark_resp = self.client.post("/notifications/read")
         self.assertEqual(mark_resp.status_code, 200)
         self.assertEqual(mark_resp.get_json(), {"status": "ok"})
@@ -394,6 +408,16 @@ class SmartTrackerTestCase(unittest.TestCase):
         ).fetchone()[0]
         conn.close()
         self.assertEqual(unread, 0)
+
+        del_resp = self.client.post(f"/notifications/{notif_id}/delete", follow_redirects=False)
+        self.assertEqual(del_resp.status_code, 302)
+        conn = database.get_db_connection()
+        remaining = conn.execute(
+            "SELECT COUNT(*) FROM notifications WHERE id = ?",
+            (notif_id,),
+        ).fetchone()[0]
+        conn.close()
+        self.assertEqual(remaining, 0)
 
     def test_profile_settings_and_password_update(self):
         self._register_user()

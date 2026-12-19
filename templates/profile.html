@@ -126,17 +126,4 @@
     </div>
   </div>
 </section>
-
-<script>
-  document.addEventListener("DOMContentLoaded", function () {
-    const revealBtn = document.getElementById("revealPasswordBtn");
-    const maskHint = document.getElementById("passwordMaskHint");
-    const pwdWrap = document.getElementById("passwordChangeWrap");
-    if (revealBtn && maskHint && pwdWrap) {
-      revealBtn.addEventListener("click", function () {
-        maskHint.classList.toggle("hidden", !pwdWrap.classList.contains("hidden"));
-      });
-    }
-  });
-</script>
 {% endblock %}

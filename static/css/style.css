@@ -455,6 +455,8 @@ textarea {
   border: 1px solid var(--border-color);
   font-size: 0.84rem;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: border-color var(--transition);
 }
 
