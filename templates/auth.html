@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login — Smart Task &amp; Habit Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      const t = localStorage.getItem("stht_theme") || "light";
+      document.documentElement.setAttribute("data-theme", t);
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="auth-page">
+  <div style="position: fixed; top: 18px; right: 18px; z-index: 20;">
+    <button class="icon-btn" type="button" data-toggle-theme title="Toggle Light/Dark Mode" aria-label="Toggle theme">
+      <span data-theme-icon style="display:inline-flex;">
+        <svg class="feather-icon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+      </span>
+    </button>
+  </div>
+
+  <div class="auth-shell">
+    <!-- Left Soft Lavender Welcome Panel (Mockup Screen 1) -->
+    <section class="auth-hero">
+      <div>
+        <h1>Welcome Back!</h1>
+        <p class="auth-hero-sub">Good to see you again.</p>
+      </div>
+
+      <!-- Custom SVG Desk-Person Illustration -->
+      <div class="auth-illustration" aria-hidden="true">
+        <svg viewBox="0 0 240 205" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <!-- Soft backdrop circle -->
+          <circle cx="120" cy="96" r="78" fill="#E1DAF8" opacity="0.7"/>
+          <!-- Hair back -->
+          <path d="M84 74C84 48 100 32 121 32C143 32 158 48 158 74V112C158 118 151 122 144 122H97C90 122 84 118 84 112V74Z" fill="#1E2139"/>
+          <!-- Neck & Face -->
+          <rect x="113" y="90" width="16" height="16" rx="6" fill="#F4C7A1"/>
+          <ellipse cx="121" cy="70" rx="22" ry="25" fill="#F8D2B0"/>
+          <!-- Hair bangs -->
+          <path d="M98 63C101 47 115 40 128 42C140 44 146 54 145 66C139 58 131 54 121 55C111 56 104 60 98 63Z" fill="#1E2139"/>
+          <!-- Eyes & warm smile -->
+          <circle cx="112" cy="71" r="2.2" fill="#1E2139"/>
+          <circle cx="129" cy="71" r="2.2" fill="#1E2139"/>
+          <path d="M115 80C118 83 124 83 127 80" stroke="#B66E58" stroke-width="2.2" stroke-linecap="round"/>
+          <!-- Sweater torso -->
+          <path d="M77 156C77 125 94 106 121 106C148 106 165 125 165 156H77Z" fill="#6C5CE7"/>
+          <path d="M99 108C105 117 137 117 143 108" stroke="#5849C8" stroke-width="3" stroke-linecap="round"/>
+          <!-- Arms holding mug -->
+          <path d="M84 132C86 144 97 148 108 147" stroke="#5849C8" stroke-width="11" stroke-linecap="round"/>
+          <path d="M158 132C156 144 145 148 134 147" stroke="#5849C8" stroke-width="11" stroke-linecap="round"/>
+          <!-- Mug -->
+          <rect x="108" y="132" width="26" height="24" rx="5" fill="#74B9FF"/>
+          <path d="M134 138H139C141.5 138 143 140 143 143C143 146 141.5 148 139 148H134" stroke="#74B9FF" stroke-width="3" stroke-linecap="round"/>
+          <!-- Steam -->
+          <path d="M116 126C114 122 118 119 116 115" stroke="#A59DF2" stroke-width="2" stroke-linecap="round"/>
+          <path d="M126 126C124 122 128 119 126 115" stroke="#A59DF2" stroke-width="2" stroke-linecap="round"/>
+          <!-- Desk surface -->
+          <rect x="28" y="156" width="184" height="10" rx="5" fill="#D5B895"/>
+          <rect x="44" y="166" width="152" height="16" rx="4" fill="#C4A47C" opacity="0.55"/>
+          <!-- Small potted plant on desk -->
+          <path d="M174 156L178 136H198L202 156H174Z" fill="#A29BFE"/>
+          <ellipse cx="188" cy="126" rx="5" ry="11" fill="#00B894" transform="rotate(-18 188 126)"/>
+          <ellipse cx="192" cy="126" rx="5" ry="11" fill="#00D2A8" transform="rotate(18 192 126)"/>
+          <ellipse cx="188" cy="122" rx="4.5" ry="12" fill="#00B894"/>
+        </svg>
+      </div>
+
+      <div class="auth-quote-block">
+        <p class="auth-quote-text">"The secret of getting ahead is getting started."</p>
+        <div class="auth-quote-author">— Mark Twain</div>
+      </div>
+    </section>
+
+    <!-- Right Auth Form Panel -->
+    <section class="auth-form-panel">
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" data-auth-tab="login">Login</button>
+        <button type="button" class="auth-tab" data-auth-tab="register">Create Account</button>
+      </div>
+
+      <!-- Login Panel -->
+      <form method="POST" action="{{ url_for('auth') }}" data-auth-panel="login" class="form-grid" style="grid-template-columns: 1fr;">
+        <input type="hidden" name="action" value="login">
+
+        <div class="form-group">
+          <label class="form-label" for="loginEmail">Email address</label>
+          <div class="input-icon-wrap">
+            <span class="input-left-icon">
+              <svg class="feather-icon sm" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+            </span>
+            <input id="loginEmail" type="email" name="email" class="form-control has-left-icon" placeholder="Email address" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="loginPassword">Password</label>
+          <div class="input-icon-wrap">
+            <span class="input-left-icon">
+              <svg class="feather-icon sm" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+            </span>
+            <input id="loginPassword" type="password" name="password" class="form-control has-left-icon has-right-icon" placeholder="Password" required>
+            <button type="button" class="input-right-btn" data-toggle-password="loginPassword" aria-label="Show password">
+              <svg class="feather-icon sm icon-eye-on" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+              <svg class="feather-icon sm icon-eye-off hidden" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="auth-row-meta">
+          <label class="remember-label">
+            <input type="checkbox" name="remember_me" value="1">
+            <span>Remember me</span>
+          </label>
+          <button type="button" class="link-accent" style="background:none;border:none;cursor:pointer;" onclick="alert('Use One-Click Demo Login below or sign in with roshini@example.com / password123.');">
+            Forgot Password?
+          </button>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width: 100%;">Login</button>
+
+        <p style="font-size: 0.82rem; color: var(--text-muted); text-align:center;">
+          Don't have an account?
+          <button type="button" class="link-accent" data-switch-auth="register" style="background:none;border:none;cursor:pointer;">Sign up</button>
+        </p>
+      </form>
+
+      <!-- Create Account Panel -->
+      <form method="POST" action="{{ url_for('auth') }}" data-auth-panel="register" class="form-grid hidden" style="grid-template-columns: 1fr;">
+        <input type="hidden" name="action" value="register">
+
+        <div class="form-group">
+          <label class="form-label" for="regName">Full Name</label>
+          <div class="input-icon-wrap">
+            <span class="input-left-icon">
+              <svg class="feather-icon sm" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+            </span>
+            <input id="regName" type="text" name="name" class="form-control has-left-icon" placeholder="Roshini P" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="regEmail">Email address</label>
+          <div class="input-icon-wrap">
+            <span class="input-left-icon">
+              <svg class="feather-icon sm" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+            </span>
+            <input id="regEmail" type="email" name="email" class="form-control has-left-icon" placeholder="you@example.com" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="regPassword">Password</label>
+          <div class="input-icon-wrap">
+            <span class="input-left-icon">
+              <svg class="feather-icon sm" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+            </span>
+            <input id="regPassword" type="password" name="password" class="form-control has-left-icon has-right-icon" placeholder="Create a password" required>
+            <button type="button" class="input-right-btn" data-toggle-password="regPassword" aria-label="Show password">
+              <svg class="feather-icon sm icon-eye-on" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+              <svg class="feather-icon sm icon-eye-off hidden" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width: 100%;">Create Account</button>
+
+        <p style="font-size: 0.82rem; color: var(--text-muted); text-align:center;">
+          Already have an account?
+          <button type="button" class="link-accent" data-switch-auth="login" style="background:none;border:none;cursor:pointer;">Login</button>
+        </p>
+      </form>
+
+      <div class="divider">or</div>
+
+      <!-- One-Click Demo Login -->
+      <form method="POST" action="{{ url_for('auth') }}">
+        <input type="hidden" name="action" value="demo">
+        <button type="submit" class="btn btn-secondary" style="width: 100%;">
+          <svg class="feather-icon sm" viewBox="0 0 24 24" style="color: var(--primary);"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+          <span>One-Click Demo Login</span>
+        </button>
+      </form>
+      <p style="font-size: 0.76rem; color: var(--text-subtle); text-align:center;">
+        Demo account: <strong>roshini@example.com</strong> / <strong>password123</strong>
+      </p>
+    </section>
+  </div>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="toast-container">
+    {% for category, message in messages %}
+    <div class="toast {{ category }}">
+      <span>{{ message }}</span>
+      <button type="button" class="toast-close" aria-label="Close">&times;</button>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endwith %}
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

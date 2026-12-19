@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}Habits — Smart Task &amp; Habit Tracker{% endblock %}
+{% block page_title %}Habits{% endblock %}
+{% block page_subtitle %}Small daily actions compound into extraordinary streaks{% endblock %}
+
+{% block content %}
+<!-- Header + "+ New Habit" Modal Trigger (Mockup Screen 4) -->
+<section class="page-action-header">
+  <div>
+    <h1 style="font-size: 1.4rem;">Habits</h1>
+    <p style="font-size: 0.86rem; color: var(--text-muted);">Track your 7-day consistency and keep your streaks alive.</p>
+  </div>
+  <button type="button" class="btn btn-primary" data-open-modal="addHabitModal">
+    <svg class="feather-icon sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+    <span>New Habit</span>
+  </button>
+</section>
+
+<!-- Main Habits Card -->
+<section class="card">
+  <div class="toolbar" style="margin-bottom: 18px;">
+    <div class="filter-tabs" role="tablist">
+      <a href="{{ url_for('habits', filter='All') }}" class="filter-tab {% if habit_filter == 'All' %}active{% endif %}">All Habits</a>
+      <a href="{{ url_for('habits', filter='Completed') }}" class="filter-tab {% if habit_filter == 'Completed' %}active{% endif %}">Completed</a>
+    </div>
+
+    <div class="search-box">
+      <span class="search-icon">
+        <svg class="feather-icon sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      </span>
+      <input type="search" class="form-control" placeholder="Search habits..." data-search-target="#habitGridContainer">
+    </div>
+  </div>
+
+  <div id="habitGridContainer" class="habit-list">
+    {% for h in habits %}
+    <article class="habit-row" data-search-text="{{ h.name }} {{ h.description }} {{ h.frequency }}">
+      <div style="min-width:0;">
+        <div style="font-size:0.98rem; font-weight:600;">{{ h.name }}</div>
+        <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">
+          {{ h.frequency }}{% if h.description %} · {{ h.description }}{% endif %}
+        </div>
+      </div>
+
+      <!-- 7-Day Circular Consistency Dots -->
+      <div class="habit-dots" aria-label="7-day history">
+        {% for dot in h.week_dots %}
+        <span class="habit-dot {{ dot.state }}" title="{{ dot.date }} ({{ dot.state }})">
+          {% if dot.state == 'completed' %}
+          <svg class="feather-icon" viewBox="0 0 24 24" style="width:13px;height:13px;"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          {% endif %}
+        </span>
+        {% endfor %}
+      </div>
+
+      <!-- Streak Counter -->
+      <div class="streak-pill">
+        <svg class="feather-icon sm flame-icon" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"></path></svg>
+        <span>{{ h.streak }} days</span>
+      </div>
+
+      <!-- Check-in Button & Action Menu -->
+      <div class="item-actions">
+        <form method="POST" action="{{ url_for('toggle_habit', habit_id=h.id) }}">
+          <button type="submit" class="btn btn-sm {% if h.completed_today %}btn-success{% else %}btn-primary{% endif %}">
+            {% if h.completed_today %}
+            <svg class="feather-icon sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            <span>Done</span>
+            {% else %}
+            <span>Check In</span>
+            {% endif %}
+          </button>
+        </form>
+
+        <div class="action-menu-wrap">
+          <button type="button" class="btn-ghost" data-menu-toggle aria-label="Habit options">
+            <svg class="feather-icon sm" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.5"></circle><circle cx="12" cy="12" r="1.5"></circle><circle cx="12" cy="19" r="1.5"></circle></svg>
+          </button>
+          <div class="action-menu-dropdown">
+            <button
+              type="button"
+              class="action-menu-item"
+              data-edit-habit
+              data-habit-id="{{ h.id }}"
+              data-habit-name="{{ h.name }}"
+              data-habit-desc="{{ h.description or '' }}"
+              data-habit-freq="{{ h.frequency }}"
+            >
+              <svg class="feather-icon sm" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+              <span>Edit Habit</span>
+            </button>
+            <form method="POST" action="{{ url_for('delete_habit', habit_id=h.id) }}" onsubmit="return confirm('Remove this habit?');">
+              <button type="submit" class="action-menu-item danger">
+                <svg class="feather-icon sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                <span>Delete</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </article>
+    {% else %}
+    <div class="empty-state">No habits found for this filter. Click "+ New Habit" to start one!</div>
+    {% endfor %}
+
+    <div class="empty-state search-empty-state hidden">No habits matched your search.</div>
+  </div>
+
+  <!-- Habit Dot Legend (Mockup Screen 4) -->
+  <div class="habit-legend">
+    <span class="legend-item">
+      <span class="habit-dot completed" style="width:18px;height:18px;">
+        <svg class="feather-icon" viewBox="0 0 24 24" style="width:11px;height:11px;"><polyline points="20 6 9 17 4 12"></polyline></svg>
+      </span>
+      <span>Completed</span>
+    </span>
+    <span class="legend-item">
+      <span class="habit-dot pending" style="width:18px;height:18px;"></span>
+      <span>Not Completed</span>
+    </span>
+    <span class="legend-item">
+      <span class="habit-dot missed" style="width:18px;height:18px;"></span>
+      <span>Missed</span>
+    </span>
+  </div>
+</section>
+
+<!-- Add Habit Modal -->
+<div id="addHabitModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="addHabitModalTitle">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h2 id="addHabitModalTitle" class="modal-title">Create New Habit</h2>
+      <button type="button" class="btn-ghost" data-close-modal aria-label="Close modal">
+        <svg class="feather-icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+    </div>
+
+    <form method="POST" action="{{ url_for('habits') }}" class="form-grid" style="grid-template-columns: 1fr;">
+      <div class="form-group">
+        <label class="form-label" for="addHabitNameInput">Habit Name</label>
+        <input id="addHabitNameInput" type="text" name="name" class="form-control" placeholder="e.g., Drink Water" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="addHabitDescInput">Description (optional)</label>
+        <input id="addHabitDescInput" type="text" name="description" class="form-control" placeholder="e.g., 8 glasses daily">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="addHabitFreqInput">Frequency</label>
+        <select id="addHabitFreqInput" name="frequency" class="form-control">
+          <option value="Daily" selected>Daily</option>
+          <option value="Weekly">Weekly</option>
+        </select>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-primary">Create Habit</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit Habit Modal -->
+<div id="editHabitModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editHabitModalTitle">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h2 id="editHabitModalTitle" class="modal-title">Edit Habit</h2>
+      <button type="button" class="btn-ghost" data-close-modal aria-label="Close modal">
+        <svg class="feather-icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
+    </div>
+
+    <form id="editHabitForm" method="POST" action="" class="form-grid" style="grid-template-columns: 1fr;">
+      <div class="form-group">
+        <label class="form-label" for="editHabitName">Habit Name</label>
+        <input id="editHabitName" type="text" name="name" class="form-control" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="editHabitDesc">Description (optional)</label>
+        <input id="editHabitDesc" type="text" name="description" class="form-control">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="editHabitFreq">Frequency</label>
+        <select id="editHabitFreq" name="frequency" class="form-control">
+          <option value="Daily">Daily</option>
+          <option value="Weekly">Weekly</option>
+        </select>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal>Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

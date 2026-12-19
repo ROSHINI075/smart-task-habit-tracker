@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}Profile &amp; Settings — Smart Task &amp; Habit Tracker{% endblock %}
+{% block page_title %}Profile &amp; Settings{% endblock %}
+{% block page_subtitle %}Customize your companion experience and account preferences{% endblock %}
+
+{% block content %}
+<section class="page-action-header">
+  <div>
+    <h1 style="font-size: 1.4rem;">Profile</h1>
+    <p style="font-size: 0.86rem; color: var(--text-muted);">Manage your personal details, reminder schedule, and theme preferences.</p>
+  </div>
+</section>
+
+<section class="profile-layout">
+  <!-- Main Profile Form Card (Mockup Screen 6) -->
+  <div class="card">
+    <div class="profile-hero-row">
+      <div class="profile-avatar-lg" aria-hidden="true">
+        <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:100%;">
+          <circle cx="40" cy="40" r="40" fill="#EDE9FE"/>
+          <path d="M22 36C22 22 30 14 40 14C50 14 58 22 58 36V52C58 55 54 58 50 58H30C26 58 22 55 22 52V36Z" fill="#1E2139"/>
+          <ellipse cx="40" cy="34" rx="12" ry="14" fill="#F8D2B0"/>
+          <path d="M28 30C30 22 37 19 44 20C49 21 52 26 52 31C48 27 44 25 39 26C34 26 30 28 28 30Z" fill="#1E2139"/>
+          <circle cx="35.5" cy="34.5" r="1.4" fill="#1E2139"/>
+          <circle cx="44.5" cy="34.5" r="1.4" fill="#1E2139"/>
+          <path d="M37 40C38.5 41.8 41.5 41.8 43 40" stroke="#B66E58" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M18 76C18 60 27 51 40 51C53 51 62 60 62 76H18Z" fill="#6C5CE7"/>
+        </svg>
+      </div>
+      <div>
+        <h2 style="font-size: 1.15rem;">{{ user.name }}</h2>
+        <div style="font-size: 0.85rem; color: var(--text-muted);">{{ user.email }}</div>
+        <span class="badge badge-primary" style="margin-top: 6px;">Active Companion</span>
+      </div>
+    </div>
+
+    <form method="POST" action="{{ url_for('profile') }}" class="form-grid" style="grid-template-columns: 1fr;">
+      <div class="form-group">
+        <label class="form-label" for="profName">Name</label>
+        <input id="profName" type="text" name="name" class="form-control" value="{{ user.name }}" required>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="profEmail">Email</label>
+        <input id="profEmail" type="email" name="email" class="form-control" value="{{ user.email }}" required>
+      </div>
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label" for="profReminder">Daily Reminder Time</label>
+          <select id="profReminder" name="reminder_time" class="form-control">
+            {% for t in ["07:00 AM", "08:00 AM", "09:00 AM", "12:00 PM", "06:00 PM", "09:00 PM"] %}
+            <option value="{{ t }}" {% if user.reminder_time == t %}selected{% endif %}>{{ t }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="profMotivation">Motivation Type</label>
+          <select id="profMotivation" name="motivation_type" class="form-control">
+            {% for m in ["Positive & Friendly", "Direct & Focused", "Gentle & Mindful"] %}
+            <option value="{{ m }}" {% if user.motivation_type == m %}selected{% endif %}>{{ m }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <!-- Password Change Row (Mockup Screen 6) -->
+      <div class="form-group">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <label class="form-label" for="profPassword">Password</label>
+          <button id="revealPasswordBtn" type="button" class="link-accent" style="background:none;border:none;cursor:pointer;">
+            Change Password
+          </button>
+        </div>
+        <div id="passwordChangeWrap" class="hidden">
+          <div class="input-icon-wrap">
+            <span class="input-left-icon">
+              <svg class="feather-icon sm" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+            </span>
+            <input id="profPassword" type="password" name="new_password" class="form-control has-left-icon has-right-icon" placeholder="Enter new password (leave blank to keep current)">
+            <button type="button" class="input-right-btn" data-toggle-password="profPassword" aria-label="Show password">
+              <svg class="feather-icon sm icon-eye-on" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+              <svg class="feather-icon sm icon-eye-off hidden" viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+            </button>
+          </div>
+        </div>
+        <div style="font-size:0.84rem; color:var(--text-subtle); padding: 9px 13px; border-radius:10px; background:var(--bg-surface-muted); border:1px solid var(--border-color);" id="passwordMaskHint">
+          ••••••••
+        </div>
+      </div>
+
+      <div style="display:flex; align-items:center; gap:12px; margin-top:6px; flex-wrap:wrap;">
+        <button type="submit" class="btn btn-primary">Save Changes</button>
+        <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+
+  <!-- Right Column: Theme Switch & Companion Summary -->
+  <div style="display:flex; flex-direction:column; gap:18px;">
+    <div class="card">
+      <div class="card-header" style="margin-bottom:12px;">
+        <h2 class="card-title">Appearance</h2>
+      </div>
+      <div class="item-row" style="background: var(--bg-surface-muted);">
+        <div>
+          <div class="item-title">Dark Mode</div>
+          <div class="item-meta">Switch between Light and Dark theme</div>
+        </div>
+        <label class="toggle-switch" aria-label="Toggle Dark Mode">
+          <input id="profileThemeToggle" type="checkbox">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="companion-card" style="flex-direction:column; align-items:flex-start; gap:10px; padding:20px 22px;">
+      <div class="companion-heading" style="margin-bottom:0;">
+        <svg class="feather-icon sm" viewBox="0 0 24 24" style="color: var(--primary);"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+        <span>Companion Schedule</span>
+      </div>
+      <p style="font-size: 0.86rem; color: var(--text-muted); line-height:1.5;">
+        Your companion uses a <strong>{{ user.motivation_type }}</strong> tone and sends daily check-in reminders at <strong>{{ user.reminder_time }}</strong>.
+      </p>
+    </div>
+  </div>
+</section>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const revealBtn = document.getElementById("revealPasswordBtn");
+    const maskHint = document.getElementById("passwordMaskHint");
+    const pwdWrap = document.getElementById("passwordChangeWrap");
+    if (revealBtn && maskHint && pwdWrap) {
+      revealBtn.addEventListener("click", function () {
+        maskHint.classList.toggle("hidden", !pwdWrap.classList.contains("hidden"));
+      });
+    }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Notifications — Smart Task &amp; Habit Tracker{% endblock %}
+{% block page_title %}Notifications{% endblock %}
+{% block page_subtitle %}Stay updated with achievements, reminders, and companion encouragement{% endblock %}
+
+{% block content %}
+{% set notif_items = all_notifications if all_notifications is defined else notifications %}
+
+<section class="page-action-header">
+  <div>
+    <h1 style="font-size: 1.4rem;">Notifications</h1>
+    <p style="font-size: 0.86rem; color: var(--text-muted);">
+      {% if unread_count > 0 %}
+        You have {{ unread_count }} unread update{{ 's' if unread_count != 1 else '' }}.
+      {% else %}
+        You're all caught up!
+      {% endif %}
+    </p>
+  </div>
+
+  {% if unread_count > 0 %}
+  <button id="markAllReadBtn" type="button" class="btn btn-secondary btn-sm">
+    <svg class="feather-icon sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+    <span>Mark All Read</span>
+  </button>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="toolbar" style="margin-bottom: 18px;">
+    <div style="font-size: 0.9rem; font-weight: 600; color: var(--text-muted);">
+      All Updates ({{ notif_items|length }})
+    </div>
+    <div class="search-box">
+      <span class="search-icon">
+        <svg class="feather-icon sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      </span>
+      <input type="search" class="form-control" placeholder="Search notifications..." data-search-target="#notifPageList">
+    </div>
+  </div>
+
+  <div id="notifPageList" class="item-list">
+    {% for n in notif_items %}
+    <div class="item-row {% if n.is_read == 0 %}unread{% endif %}" style="{% if n.is_read == 0 %}background: var(--primary-soft); border-color: rgba(108,92,231,0.28);{% endif %}" data-search-text="{{ n.type }} {{ n.message }}">
+      <div class="item-main">
+        <div class="stat-icon-box {% if n.type == 'Achievement' %}trophy{% elif n.type == 'Reminder' %}mint{% else %}streak{% endif %}" style="width:40px;height:40px;border-radius:11px;">
+          {% if n.type == 'Achievement' %}
+          <svg class="feather-icon sm" viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path></svg>
+          {% elif n.type == 'Reminder' %}
+          <svg class="feather-icon sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          {% else %}
+          <svg class="feather-icon sm" viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+          {% endif %}
+        </div>
+        <div style="min-width:0;">
+          <div class="item-title" style="font-weight:500;">{{ n.message }}</div>
+          <div class="item-meta">
+            <span class="badge {% if n.type == 'Achievement' %}badge-medium{% elif n.type == 'Reminder' %}badge-sky{% else %}badge-primary{% endif %}">{{ n.type }}</span>
+            {% if n.created_at %}
+            <span>{{ n.created_at }}</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      {% if n.is_read == 0 %}
+      <span class="badge badge-primary">New</span>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="empty-state">No notifications yet. Complete a task or habit to get companion updates!</div>
+    {% endfor %}
+
+    <div class="empty-state search-empty-state hidden">No notifications matched your search.</div>
+  </div>
+</section>
+{% endblock %}

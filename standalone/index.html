@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GrowthTrack — Smart Task &amp; Habit Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      const savedTheme = localStorage.getItem("stht_theme") || "light";
+      document.documentElement.setAttribute("data-theme", savedTheme);
+    })();
+  </script>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <!-- =======================================================================
+       AUTHENTICATION VIEW (Mockup Screen 1: Login / Register)
+       ======================================================================= -->
+  <div id="authView" class="auth-page">
+    <div class="auth-theme-toggle">
+      <button class="icon-btn" type="button" data-toggle-theme title="Toggle Light/Dark Mode" aria-label="Toggle theme">
+        <span data-theme-icon></span>
+      </button>
+    </div>
+
+    <div class="auth-shell">
+      <!-- Left Soft Lavender Panel with Desk Illustration & Mark Twain Quote -->
+      <section class="auth-hero">
+        <div class="auth-hero-brand">
+          <div class="brand-logo brand-logo-auth" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+            </svg>
+          </div>
+          <div>
+            <div class="auth-brand-name">GrowthTrack</div>
+            <div class="auth-brand-sub">Smart Task &amp; Habit Tracker</div>
+          </div>
+        </div>
+
+        <div class="auth-hero-copy">
+          <h1>Welcome Back!</h1>
+          <p>Good to see you again.</p>
+        </div>
+
+        <!-- Custom SVG Illustration: Friendly person at desk with mug, laptop & plant -->
+        <div class="auth-illustration" aria-hidden="true">
+          <svg viewBox="0 0 320 230" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <!-- Soft background aura -->
+            <circle cx="160" cy="112" r="88" fill="#DCD6FC" opacity="0.75"/>
+            <circle cx="238" cy="58" r="22" fill="#FFFFFF" opacity="0.6"/>
+            <circle cx="78" cy="64" r="14" fill="#C8BEF9" opacity="0.65"/>
+
+            <!-- Desk surface -->
+            <rect x="34" y="182" width="252" height="10" rx="5" fill="#C5B9F5"/>
+            <rect x="56" y="192" width="208" height="6" rx="3" fill="#B2A3EE" opacity="0.65"/>
+
+            <!-- Potted plant on desk left -->
+            <path d="M58 158H80L76 182H62L58 158Z" fill="#6C5CE7"/>
+            <rect x="56" y="154" width="26" height="6" rx="3" fill="#5849C8"/>
+            <path d="M69 154C69 140 58 134 54 126C62 126 70 134 70 148" fill="#00B894"/>
+            <path d="M69 154C71 138 82 130 88 124C86 135 78 144 70 152" fill="#00D2A8"/>
+            <path d="M69 154C67 136 69 124 72 115C75 124 75 138 71 154" fill="#00A383"/>
+
+            <!-- Person torso (purple sweater) -->
+            <path d="M112 182C114 142 130 124 160 124C190 124 206 142 208 182H112Z" fill="#6C5CE7"/>
+            <!-- Sweater collar highlight -->
+            <path d="M144 125C150 132 170 132 176 125" stroke="#A29BFE" stroke-width="4" stroke-linecap="round"/>
+
+            <!-- Hair back -->
+            <path d="M128 78C124 54 140 38 162 38C184 38 198 54 195 82C194 98 198 112 192 120H130C125 110 129 94 128 78Z" fill="#23243B"/>
+            <!-- Neck & Face -->
+            <rect x="152" y="106" width="16" height="22" rx="8" fill="#F7C9B6"/>
+            <ellipse cx="160" cy="82" rx="24" ry="27" fill="#FBD6C6"/>
+            <!-- Hair bangs -->
+            <path d="M136 78C138 56 154 48 168 50C179 52 186 64 184 78C176 66 160 62 146 68C141 70 138 74 136 78Z" fill="#23243B"/>
+            <!-- Eyes & Smile -->
+            <circle cx="151" cy="83" r="2.2" fill="#23243B"/>
+            <circle cx="169" cy="83" r="2.2" fill="#23243B"/>
+            <ellipse cx="145" cy="89" rx="3.5" ry="2" fill="#FD79A8" opacity="0.45"/>
+            <ellipse cx="175" cy="89" rx="3.5" ry="2" fill="#FD79A8" opacity="0.45"/>
+            <path d="M154 93C157 97 163 97 166 93" stroke="#C96F62" stroke-width="2.2" stroke-linecap="round"/>
+
+            <!-- Arms & Mug -->
+            <path d="M126 144C122 162 132 172 148 172" stroke="#5849C8" stroke-width="14" stroke-linecap="round"/>
+            <path d="M194 144C198 162 188 172 172 172" stroke="#5849C8" stroke-width="14" stroke-linecap="round"/>
+            <circle cx="149" cy="171" r="6" fill="#FBD6C6"/>
+            <circle cx="171" cy="171" r="6" fill="#FBD6C6"/>
+            <!-- Coffee Mug -->
+            <rect x="148" y="156" width="24" height="26" rx="5" fill="#FFFFFF" stroke="#B2A3EE" stroke-width="2"/>
+            <path d="M172 162H176C178.5 162 180 164 180 167C180 170 178.5 172 176 172H172" stroke="#B2A3EE" stroke-width="2" stroke-linecap="round"/>
+            <path d="M156 149C156 145 159 144 159 140" stroke="#A29BFE" stroke-width="2" stroke-linecap="round"/>
+            <path d="M164 149C164 145 167 144 167 140" stroke="#A29BFE" stroke-width="2" stroke-linecap="round"/>
+
+            <!-- Laptop on desk right -->
+            <path d="M210 182L220 144H272L262 182H210Z" fill="#74B9FF" opacity="0.9"/>
+            <path d="M214 148H268L260 178H213L214 148Z" fill="#EBF5FF"/>
+            <rect x="200" y="180" width="66" height="4" rx="2" fill="#646987"/>
+            <!-- Sparkle stars -->
+            <path d="M98 92L101 84L104 92L112 95L104 98L101 106L98 98L90 95L98 92Z" fill="#FFB703"/>
+            <circle cx="240" cy="116" r="4" fill="#FD79A8"/>
+          </svg>
+        </div>
+
+        <blockquote class="auth-quote">
+          <p class="auth-quote-text">"The secret of getting ahead is getting started."</p>
+          <footer class="auth-quote-author">— Mark Twain</footer>
+        </blockquote>
+      </section>
+
+      <!-- Right Form Panel -->
+      <section class="auth-form-panel">
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="auth-tab active" data-auth-tab="login">Sign In</button>
+          <button type="button" class="auth-tab" data-auth-tab="register">Create Account</button>
+        </div>
+
+        <!-- Sign In Form -->
+        <form id="loginForm" data-auth-panel="login" class="auth-form">
+          <h2 class="auth-form-title">Login</h2>
+
+          <div class="form-group">
+            <label class="form-label" for="loginEmail">Email Address</label>
+            <div class="input-with-icon">
+              <span class="input-icon-left" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+                  <polyline points="22,6 12,13 2,6"></polyline>
+                </svg>
+              </span>
+              <input id="loginEmail" type="email" class="form-control" placeholder="Email address" autocomplete="email" required>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="loginPassword">Password</label>
+            <div class="input-with-icon">
+              <span class="input-icon-left" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+              </span>
+              <input id="loginPassword" type="password" class="form-control has-right-icon" placeholder="Password" autocomplete="current-password" required>
+              <button type="button" class="input-icon-right" data-toggle-password="loginPassword" aria-label="Show or hide password" title="Show/Hide Password">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="auth-options-row">
+            <label class="checkbox-label">
+              <input id="rememberMe" type="checkbox" checked>
+              <span>Remember me</span>
+            </label>
+            <button id="forgotPasswordBtn" type="button" class="link-btn">Forgot Password?</button>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block">Login</button>
+        </form>
+
+        <!-- Create Account Form -->
+        <form id="registerForm" data-auth-panel="register" class="auth-form hidden">
+          <h2 class="auth-form-title">Create Account</h2>
+
+          <div class="form-group">
+            <label class="form-label" for="regName">Full Name</label>
+            <div class="input-with-icon">
+              <span class="input-icon-left" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                  <circle cx="12" cy="7" r="4"></circle>
+                </svg>
+              </span>
+              <input id="regName" type="text" class="form-control" placeholder="Roshini P" autocomplete="name" required>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="regEmail">Email Address</label>
+            <div class="input-with-icon">
+              <span class="input-icon-left" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+                  <polyline points="22,6 12,13 2,6"></polyline>
+                </svg>
+              </span>
+              <input id="regEmail" type="email" class="form-control" placeholder="you@example.com" autocomplete="email" required>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="regPassword">Password</label>
+            <div class="input-with-icon">
+              <span class="input-icon-left" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+              </span>
+              <input id="regPassword" type="password" class="form-control has-right-icon" placeholder="Create a password" autocomplete="new-password" required>
+              <button type="button" class="input-icon-right" data-toggle-password="regPassword" aria-label="Show or hide password" title="Show/Hide Password">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block">Create Free Account</button>
+        </form>
+
+        <div class="divider">or</div>
+
+        <button id="demoLoginBtn" type="button" class="btn btn-demo btn-block">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#6C5CE7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
+            <polyline points="10 17 15 12 10 7"></polyline>
+            <line x1="15" y1="12" x2="3" y2="12"></line>
+          </svg>
+          <span>One-Click Demo Login (Roshini P)</span>
+        </button>
+
+        <p class="auth-demo-hint">
+          Demo credentials: <strong>roshini@example.com</strong> / <strong>password123</strong>
+        </p>
+
+        <p id="authSwitchPrompt" class="auth-switch-text">
+          Don't have an account? <button type="button" class="link-btn" data-auth-tab="register">Sign up</button>
+        </p>
+      </section>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       MAIN APPLICATION SHELL (Sidebar + Topbar + Dynamic Views)
+       ======================================================================= -->
+  <div id="appShell" class="app-shell hidden">
+    <div id="sidebarOverlay" class="sidebar-overlay"></div>
+
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">GrowthTrack</div>
+          <div class="brand-sub">Better Than Yesterday</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Main Navigation">
+        <button type="button" class="nav-item active" data-nav="dashboard">
+          <span class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+              <polyline points="9 22 9 12 15 12 15 22"></polyline>
+            </svg>
+          </span>
+          <span>Home</span>
+        </button>
+
+        <button type="button" class="nav-item" data-nav="tasks">
+          <span class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 11 12 14 22 4"></polyline>
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+            </svg>
+          </span>
+          <span>Tasks</span>
+        </button>
+
+        <button type="button" class="nav-item" data-nav="habits">
+          <span class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"></path>
+              <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"></path>
+            </svg>
+          </span>
+          <span>Habits</span>
+        </button>
+
+        <button type="button" class="nav-item" data-nav="achievements">
+          <span class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+              <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+              <path d="M4 22h16"></path>
+              <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path>
+              <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
+              <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+            </svg>
+          </span>
+          <span>Achievements</span>
+        </button>
+
+        <button type="button" class="nav-item" data-nav="notifications">
+          <span class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+              <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+            </svg>
+          </span>
+          <span>Notifications</span>
+          <span id="sidebarNotifBadge" class="sidebar-badge hidden">0</span>
+        </button>
+
+        <button type="button" class="nav-item" data-nav="profile">
+          <span class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </span>
+          <span>Profile &amp; Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="logoutBtn" type="button" class="nav-item nav-item-logout">
+          <span class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" y1="12" x2="9" y2="12"></line>
+            </svg>
+          </span>
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="menuToggleBtn" class="menu-toggle" type="button" aria-label="Toggle Menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+          <div>
+            <div id="pageTitle" class="page-heading">Home</div>
+            <div id="pageSubtitle" class="page-tagline">You're doing better than yesterday.</div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button class="icon-btn" type="button" data-toggle-theme title="Toggle Light/Dark Mode" aria-label="Toggle theme">
+            <span data-theme-icon></span>
+          </button>
+
+          <div class="notif-wrapper">
+            <button id="notifBellBtn" class="icon-btn" type="button" title="Notifications" aria-label="Notifications">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+              </svg>
+              <span id="notifBadge" class="notif-badge hidden">0</span>
+            </button>
+            <div id="notifDropdown" class="notif-dropdown" role="region" aria-label="Notifications dropdown">
+              <div class="notif-header">
+                <span>Companion Updates</span>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span id="notifTotalCount" class="badge badge-primary">0</span>
+                  <button id="notifMarkAllBtn" type="button" class="link-btn" style="font-size:0.75rem;">Mark read</button>
+                </div>
+              </div>
+              <div id="notifList" class="notif-list"></div>
+              <div class="notif-dropdown-footer">
+                <button type="button" class="link-btn" data-nav="notifications">View all notifications</button>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="user-pill" data-nav="profile" title="Profile &amp; Settings">
+            <span id="topUserAvatar" class="user-avatar">R</span>
+            <span id="topUserName" class="user-pill-name">Roshini P</span>
+          </button>
+        </div>
+      </header>
+
+      <main id="pageContent" class="content-wrap"></main>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       REUSABLE MODAL DIALOG (New/Edit Task, New/Edit Habit, Avatar Picker)
+       ======================================================================= -->
+  <div id="modalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modalTitle" class="modal-title">Modal</h2>
+        <button id="modalCloseBtn" type="button" class="icon-btn modal-close-btn" aria-label="Close modal">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
