@@ -1,19 +1,24 @@
-"""Flask application routes, business logic, and achievement engine.
+"""Flask application routes, business logic, Hybrid AI, and security controls.
 
 This module implements the Presentation and Application layers of the
-Smart Task & Habit Tracker following a clean three-tier architecture:
-- Routes handle HTTP requests, session authentication, and input validation.
-- Helper functions compute habit streaks, weekly consistency metrics, and
-  achievement progress from SQLite via ``database.py``.
+Smart Task & Habit Tracker following a three-tier layered architecture:
+- Routes handle HTTP requests, CSRF checks, session auth, and validation.
+- Helper functions compute habit streaks, weekly consistency metrics,
+  achievement unlocks, encrypted AI conversation records, and reminders.
 """
 
+import json
 import os
-from datetime import date, timedelta
+import urllib.error
+import urllib.request
+from datetime import date, datetime, timedelta
 from functools import wraps
 from typing import Any, Dict, List, Optional, Tuple
 
 from flask import (
     Flask,
+    Response,
+    abort,
     flash,
     jsonify,
     redirect,
@@ -25,22 +30,30 @@ from flask import (
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from database import get_db_connection, init_db, seed_demo_user
+from security import (
+    decrypt_text,
+    encrypt_text,
+    evaluate_password_strength,
+    generate_csrf_token,
+    mask_api_key,
+    validate_csrf_token,
+)
 
 app = Flask(__name__)
 app.secret_key = os.environ.get(
     "SECRET_KEY",
     "smart-task-habit-tracker-secret-2026",
 )
-# Persist "Remember me" sessions for 30 days while keeping cookies HttpOnly.
 app.permanent_session_lifetime = timedelta(days=30)
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
-# Ensure the SQLite schema and default demo user exist on startup.
+# Ensure the SQLite schema, migrations, and demo user exist on startup.
 init_db()
 
 VALID_PRIORITIES = ("High", "Medium", "Low")
 VALID_FREQUENCIES = ("Daily", "Weekly")
+VALID_AI_PROVIDERS = ("hybrid", "gemini", "openai")
 
 COMPANION_QUOTES = [
     "You've come this far. Keep going. One small step today is enough.",
@@ -83,17 +96,43 @@ ACHIEVEMENT_CATALOG = [
 ]
 
 
+@app.context_processor
+def inject_security_context() -> Dict[str, Any]:
+    """Expose a per-session CSRF token to all Jinja2 templates."""
+    return {"csrf_token": generate_csrf_token(session)}
+
+
+@app.before_request
+def enforce_csrf_protection() -> None:
+    """Validate CSRF tokens on state-changing requests in browser sessions."""
+    if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+        return
+    if app.config.get("TESTING") and not app.config.get("ENFORCE_CSRF_IN_TESTS"):
+        return
+
+    submitted = (
+        request.form.get("csrf_token")
+        or request.headers.get("X-CSRF-Token")
+        or ""
+    )
+    if not validate_csrf_token(session, submitted):
+        if _wants_json_response():
+            abort(403, description="Invalid or missing CSRF token.")
+        flash("Your session expired or the security token was invalid. Please retry.", "error")
+        abort(403)
+
+
+@app.after_request
+def apply_security_headers(response: Response) -> Response:
+    """Attach defensive HTTP security headers on every response."""
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return response
+
+
 def _normalize_choice(value: str, allowed: Tuple[str, ...], default: str) -> str:
-    """Return a validated option from ``allowed`` or fall back to ``default``.
-
-    Args:
-        value: Raw string supplied by form input.
-        allowed: Permitted canonical option values.
-        default: Fallback value when ``value`` is empty or unrecognized.
-
-    Returns:
-        A valid canonical option string.
-    """
+    """Return a validated option from ``allowed`` or fall back to ``default``."""
     cleaned = (value or "").strip()
     return cleaned if cleaned in allowed else default
 
@@ -104,17 +143,23 @@ def _add_notification(
     message: str,
     notif_type: str = "Motivation",
 ) -> None:
-    """Insert a notification record for the given user.
-
-    Args:
-        conn: Open SQLite connection.
-        user_id: Target user's primary key.
-        message: Notification message body.
-        notif_type: Category label (e.g., ``Motivation``, ``Achievement``).
-    """
+    """Insert a notification record for the given user."""
     conn.execute(
         "INSERT INTO notifications (user_id, message, type) VALUES (?, ?, ?)",
         (user_id, message, notif_type),
+    )
+
+
+def _log_security_event(
+    conn: Any,
+    user_id: int,
+    event_type: str,
+    details: str = "",
+) -> None:
+    """Record an auditable security event for the user's activity log."""
+    conn.execute(
+        "INSERT INTO security_logs (user_id, event_type, details) VALUES (?, ?, ?)",
+        (user_id, event_type, details),
     )
 
 
@@ -124,17 +169,7 @@ def _metric_value_for_badge(
     completed_tasks: int,
     total_habit_completions: int,
 ) -> int:
-    """Map an achievement category to its current user progress value.
-
-    Args:
-        badge_type: Catalog type (``streak``, ``tasks``, or ``any``).
-        max_streak: Longest active habit streak in days.
-        completed_tasks: Total tasks with ``Completed`` status.
-        total_habit_completions: Cumulative habit check-in count.
-
-    Returns:
-        Integer progress metric used to evaluate or display the badge.
-    """
+    """Map an achievement category to its current user progress value."""
     if badge_type == "streak":
         return max_streak
     if badge_type == "tasks":
@@ -143,34 +178,22 @@ def _metric_value_for_badge(
 
 
 def _wants_json_response() -> bool:
-    """Determine whether the current request expects a JSON payload.
-
-    Returns:
-        True for ``fetch``/API/test-client calls that do not ask for HTML.
-    """
+    """Determine whether the current request expects a JSON payload."""
     accept_header = request.headers.get("Accept", "")
     if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return True
-    # Browsers submitting standard <form> tags include text/html in Accept.
     return "text/html" not in accept_header
 
 
 def login_required(view_func):
-    """Protect routes so only authenticated users with valid accounts enter.
+    """Protect routes so only authenticated users with valid accounts enter."""
 
-    Args:
-        view_func: Flask view callable to wrap.
-
-    Returns:
-        Wrapped view function that redirects unauthenticated sessions to ``/auth``.
-    """
     @wraps(view_func)
     def decorated_function(*args, **kwargs):
         user_id = session.get("user_id")
         if not user_id:
             return redirect(url_for("auth"))
 
-        # Guard against stale session cookies if the database was recreated.
         conn = get_db_connection()
         try:
             user = conn.execute(
@@ -189,17 +212,7 @@ def login_required(view_func):
 
 
 def calculate_streak(completion_dates: List[str]) -> int:
-    """Compute the current consecutive-day streak from ISO completion dates.
-
-    A streak remains active if the user logged today OR yesterday (giving the
-    user until the end of today to keep yesterday's streak alive).
-
-    Args:
-        completion_dates: List of ``YYYY-MM-DD`` date strings.
-
-    Returns:
-        Consecutive streak length in days.
-    """
+    """Compute the current consecutive-day streak from ISO completion dates."""
     if not completion_dates:
         return 0
 
@@ -228,15 +241,7 @@ def _get_habit_progress_summary(
     conn: Any,
     user_id: int,
 ) -> Tuple[int, int]:
-    """Calculate the user's longest habit streak and total habit check-ins.
-
-    Args:
-        conn: Open SQLite connection.
-        user_id: Authenticated user's primary key.
-
-    Returns:
-        Tuple of ``(max_streak, total_habit_completions)``.
-    """
+    """Calculate the user's longest habit streak and total habit check-ins."""
     cur = conn.cursor()
     cur.execute("SELECT id FROM habits WHERE user_id = ?", (user_id,))
     habit_ids = [row["id"] for row in cur.fetchall()]
@@ -255,15 +260,7 @@ def _get_habit_progress_summary(
 
 
 def evaluate_achievements(conn: Any, user_id: int) -> Tuple[int, int]:
-    """Check milestone thresholds and award newly unlocked achievements.
-
-    Args:
-        conn: Open SQLite connection.
-        user_id: Authenticated user's primary key.
-
-    Returns:
-        Tuple of ``(max_streak, completed_tasks)`` for downstream views.
-    """
+    """Check milestone thresholds and award newly unlocked achievements."""
     cur = conn.cursor()
     today_str = date.today().isoformat()
 
@@ -308,15 +305,7 @@ def evaluate_achievements(conn: Any, user_id: int) -> Tuple[int, int]:
 
 
 def get_common_context(conn: Any, user_id: int) -> Tuple[Any, List[Any], int]:
-    """Fetch shared user profile, recent notifications, and unread badge count.
-
-    Args:
-        conn: Open SQLite connection.
-        user_id: Authenticated user's primary key.
-
-    Returns:
-        Tuple of ``(user_row, recent_notifications, total_unread_count)``.
-    """
+    """Fetch shared user profile, recent notifications, and unread badge count."""
     cur = conn.cursor()
     cur.execute("SELECT * FROM users WHERE id = ?", (user_id,))
     user = cur.fetchone()
@@ -339,16 +328,7 @@ def get_common_context(conn: Any, user_id: int) -> Tuple[Any, List[Any], int]:
 
 
 def get_weekly_chart_data(conn: Any, user_id: int) -> List[Dict[str, Any]]:
-    """Aggregate 7-day habit completion percentages for dashboard charts.
-
-    Args:
-        conn: Open SQLite connection.
-        user_id: Authenticated user's primary key.
-
-    Returns:
-        List of seven dictionaries ordered oldest-to-newest with ``label``,
-        ``date``, ``count``, ``total``, and ``pct`` keys.
-    """
+    """Aggregate 7-day habit completion percentages for dashboard charts."""
     cur = conn.cursor()
     cur.execute("SELECT id FROM habits WHERE user_id = ?", (user_id,))
     habit_ids = [row["id"] for row in cur.fetchall()]
@@ -381,12 +361,267 @@ def get_weekly_chart_data(conn: Any, user_id: int) -> List[Dict[str, Any]]:
     return chart_data
 
 
+def _parse_time_to_minutes(time_str: str) -> Optional[int]:
+    """Parse ``08:00 AM`` or ``14:30`` into minutes since midnight."""
+    cleaned = (time_str or "").strip().upper()
+    if not cleaned:
+        return None
+    for fmt in ("%I:%M %p", "%H:%M"):
+        try:
+            parsed = datetime.strptime(cleaned, fmt)
+            return parsed.hour * 60 + parsed.minute
+        except ValueError:
+            continue
+    return None
+
+
+def _build_user_ai_snapshot(conn: Any, user_id: int) -> Dict[str, Any]:
+    """Collect real user tasks, habits, and streak stats for the AI companion."""
+    today_str = date.today().isoformat()
+    user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    pending_tasks = conn.execute(
+        """
+        SELECT title, priority, due_date FROM tasks
+        WHERE user_id = ? AND status = 'Pending'
+        ORDER BY CASE priority WHEN 'High' THEN 1 WHEN 'Medium' THEN 2 ELSE 3 END,
+                 due_date ASC
+        """,
+        (user_id,),
+    ).fetchall()
+    habits = conn.execute(
+        "SELECT id, name, frequency FROM habits WHERE user_id = ?",
+        (user_id,),
+    ).fetchall()
+
+    unchecked_habits = []
+    best_streak = 0
+    for habit in habits:
+        dates = [
+            row["completed_date"]
+            for row in conn.execute(
+                "SELECT completed_date FROM habit_completions WHERE habit_id = ?",
+                (habit["id"],),
+            ).fetchall()
+        ]
+        best_streak = max(best_streak, calculate_streak(dates))
+        if today_str not in dates:
+            unchecked_habits.append(habit["name"])
+
+    return {
+        "name": user["name"] if user else "Friend",
+        "tone": user["motivation_type"] if user else "Positive & Friendly",
+        "pending_tasks": [dict(t) for t in pending_tasks],
+        "unchecked_habits": unchecked_habits,
+        "best_streak": best_streak,
+    }
+
+
+def _call_external_llm(
+    provider: str,
+    api_key: str,
+    prompt: str,
+    snapshot: Dict[str, Any],
+) -> Optional[str]:
+    """Call optional Gemini or OpenAI endpoint with stdlib urllib; return None on error."""
+    if not api_key or provider not in ("gemini", "openai"):
+        return None
+
+    system_context = (
+        f"You are GrowthTrack AI, a supportive task & habit companion for {snapshot['name']}. "
+        f"Tone: {snapshot['tone']}. Best habit streak: {snapshot['best_streak']} days. "
+        f"Pending tasks: {len(snapshot['pending_tasks'])}. "
+        f"Unchecked habits today: {', '.join(snapshot['unchecked_habits']) or 'None'}. "
+        "Keep answers concise, practical, and encouraging."
+    )
+
+    try:
+        if provider == "gemini":
+            url = (
+                "https://generativelanguage.googleapis.com/v1beta/models/"
+                f"gemini-2.0-flash:generateContent?key={api_key}"
+            )
+            body = json.dumps(
+                {
+                    "contents": [
+                        {"parts": [{"text": f"{system_context}\n\nUser: {prompt}"}]}
+                    ]
+                }
+            ).encode("utf-8")
+            req = urllib.request.Request(
+                url,
+                data=body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            return (
+                data.get("candidates", [{}])[0]
+                .get("content", {})
+                .get("parts", [{}])[0]
+                .get("text", "")
+                .strip()
+                or None
+            )
+
+        if provider == "openai":
+            req = urllib.request.Request(
+                "https://api.openai.com/v1/chat/completions",
+                data=json.dumps(
+                    {
+                        "model": "gpt-4o-mini",
+                        "messages": [
+                            {"role": "system", "content": system_context},
+                            {"role": "user", "content": prompt},
+                        ],
+                        "max_tokens": 220,
+                    }
+                ).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {api_key}",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            return (
+                data.get("choices", [{}])[0]
+                .get("message", {})
+                .get("content", "")
+                .strip()
+                or None
+            )
+    except (urllib.error.URLError, TimeoutError, ValueError, KeyError):
+        return None
+    return None
+
+
+def _generate_hybrid_ai_reply(
+    conn: Any,
+    user: Any,
+    prompt: str,
+) -> Dict[str, Any]:
+    """Generate a context-aware response plus optional Task/Habit action payload."""
+    snapshot = _build_user_ai_snapshot(conn, user["id"])
+    lower = prompt.lower()
+    today_str = date.today().isoformat()
+
+    suggested_type = "none"
+    suggested_payload: Dict[str, Any] = {}
+
+    if lower.startswith("add task ") or "create task" in lower:
+        clean_title = (
+            prompt.split("task", 1)[-1].strip(" :.-")
+            or "Focused 25-minute priority sprint"
+        )
+        suggested_type = "task"
+        suggested_payload = {
+            "title": clean_title[:90],
+            "description": "Suggested via GrowthTrack AI Assistant",
+            "priority": "High" if "urgent" in lower or "high" in lower else "Medium",
+            "due_date": today_str,
+        }
+    elif lower.startswith("add habit ") or "create habit" in lower:
+        clean_name = (
+            prompt.split("habit", 1)[-1].strip(" :.-")
+            or "15-minute daily focus"
+        )
+        suggested_type = "habit"
+        suggested_payload = {
+            "name": clean_name[:60],
+            "description": "Suggested via GrowthTrack AI Assistant",
+            "frequency": "Daily",
+        }
+    elif any(k in lower for k in ("idea", "brainstorm", "suggest", "project", "study")):
+        suggested_type = "task"
+        suggested_payload = {
+            "title": "25-min Deep Work Outline",
+            "description": "Break goal into 3 tiny steps and finish step 1 today",
+            "priority": "Medium",
+            "due_date": today_str,
+        }
+    elif any(k in lower for k in ("habit", "routine", "morning", "evening")):
+        suggested_type = "habit"
+        suggested_payload = {
+            "name": "5-min Evening Reflection",
+            "description": "Write 1 win and tomorrow's top priority",
+            "frequency": "Daily",
+        }
+
+    provider = user["ai_provider"] or "hybrid"
+    api_key = decrypt_text(user["ai_api_key_enc"] or "")
+    external_reply = _call_external_llm(provider, api_key, prompt, snapshot)
+    if external_reply:
+        return {
+            "reply": external_reply,
+            "suggested_type": suggested_type,
+            "suggested_payload": suggested_payload,
+            "provider_used": provider,
+        }
+
+    # Built-in context-aware offline engine (zero API key required).
+    pending = snapshot["pending_tasks"]
+    unchecked = snapshot["unchecked_habits"]
+    first_name = snapshot["name"].split()[0]
+
+    if any(k in lower for k in ("plan", "today", "priority", "focus", "what should i do")):
+        top_task = pending[0]["title"] if pending else "Add one key task for today"
+        habit_hint = unchecked[0] if unchecked else "all habits already checked in"
+        reply = (
+            f"Here is your focus plan, {first_name}: start with '{top_task}' "
+            f"for 25 uninterrupted minutes, then check in '{habit_hint}'. "
+            f"You currently have {len(pending)} pending task(s) and a {snapshot['best_streak']}-day best streak!"
+        )
+    elif any(k in lower for k in ("idea", "brainstorm", "suggest", "study")):
+        reply = (
+            f"3 quick growth ideas for you, {first_name}: "
+            "(1) Run a 25-minute Pomodoro sprint on your highest-priority task; "
+            "(2) Pair a new 5-minute habit right after your morning drink of water; "
+            "(3) End today by reviewing 1 win to keep your streak momentum alive."
+        )
+    elif any(k in lower for k in ("tired", "stuck", "motivate", "stress", "overwhelm")):
+        reply = (
+            f"Take a breath, {first_name}. Progress doesn't require perfection—only one small step. "
+            f"You've already built a {snapshot['best_streak']}-day streak! Pick just one 5-minute action right now."
+        )
+    elif suggested_type == "task":
+        reply = (
+            f"Ready to add task '{suggested_payload['title']}' "
+            f"({suggested_payload['priority']} priority). Click '+ Add as Task' below to save it!"
+        )
+    elif suggested_type == "habit":
+        reply = (
+            f"Great routine choice! Click '+ Add as Habit' below to start tracking '{suggested_payload['name']}'."
+        )
+    else:
+        top_task = pending[0]["title"] if pending else "create your next goal"
+        reply = (
+            f"Hi {first_name}! Right now you have {len(pending)} pending task(s), "
+            f"{len(unchecked)} habit(s) left for today, and a {snapshot['best_streak']}-day best streak. "
+            f"Ask me to plan today, brainstorm ideas, or say 'Add task ...' — next up is '{top_task}'."
+        )
+
+    return {
+        "reply": reply,
+        "suggested_type": suggested_type,
+        "suggested_payload": suggested_payload,
+        "provider_used": "hybrid-local",
+    }
+
+
 @app.route("/")
 def index():
-    """Redirect authenticated users to the dashboard or guests to sign in."""
+    """Render the public Home Page for guests or route signed-in users to Dashboard."""
     if "user_id" in session:
         return redirect(url_for("dashboard"))
-    return redirect(url_for("auth"))
+    return render_template("home.html")
+
+
+@app.route("/home")
+def home():
+    """Allow viewing the public Welcome Home overview explicitly."""
+    return render_template("home.html", is_authenticated=("user_id" in session))
 
 
 @app.route("/auth", methods=["GET", "POST"])
@@ -411,6 +646,8 @@ def auth():
 
                 if not name or not email or not password:
                     flash("Please fill in all fields.", "error")
+                elif len(password) < 6:
+                    flash("Password must be at least 6 characters long.", "error")
                 else:
                     cur.execute("SELECT id FROM users WHERE email = ?", (email,))
                     if cur.fetchone():
@@ -430,6 +667,12 @@ def auth():
                             f"Welcome {name}! Ready to become better than yesterday?",
                             "Motivation",
                         )
+                        _log_security_event(
+                            conn,
+                            user_id,
+                            "register",
+                            "Account created with PBKDF2 password hash",
+                        )
                         conn.commit()
                         session["user_id"] = user_id
                         session.permanent = remember_me
@@ -441,6 +684,13 @@ def auth():
                 cur.execute("SELECT * FROM users WHERE email = ?", (email,))
                 user = cur.fetchone()
                 if user and check_password_hash(user["password_hash"], password):
+                    _log_security_event(
+                        conn,
+                        user["id"],
+                        "login",
+                        "Signed in via email/password",
+                    )
+                    conn.commit()
                     session["user_id"] = user["id"]
                     session.permanent = remember_me
                     return redirect(url_for("dashboard"))
@@ -452,7 +702,6 @@ def auth():
                     ("roshini@example.com",),
                 )
                 user = cur.fetchone()
-                # Re-seed demo data automatically if the demo record is missing.
                 if not user:
                     seed_demo_user(conn)
                     cur.execute(
@@ -461,6 +710,13 @@ def auth():
                     )
                     user = cur.fetchone()
                 if user:
+                    _log_security_event(
+                        conn,
+                        user["id"],
+                        "login",
+                        "Signed in via One-Click Demo Login",
+                    )
+                    conn.commit()
                     session["user_id"] = user["id"]
                     session.permanent = remember_me
                     return redirect(url_for("dashboard"))
@@ -489,7 +745,6 @@ def dashboard():
         user, notifications, unread_count = get_common_context(conn, user_id)
         cur = conn.cursor()
 
-        # Order Pending tasks before Completed tasks ('Pending' > 'Completed').
         cur.execute(
             """
             SELECT * FROM tasks
@@ -508,6 +763,11 @@ def dashboard():
         )
 
         today_str = date.today().isoformat()
+        due_today_count = sum(
+            1
+            for task in all_tasks
+            if task["status"] == "Pending" and task["due_date"] and task["due_date"] <= today_str
+        )
         cur.execute(
             "SELECT * FROM habits WHERE user_id = ? ORDER BY id ASC",
             (user_id,),
@@ -554,8 +814,9 @@ def dashboard():
         habits=habits_today[:4],
         completed_tasks=completed_tasks,
         total_tasks=total_tasks,
+        due_today_count=due_today_count,
         weekly_chart=weekly_chart,
-        today_str=date.today().isoformat(),
+        today_str=today_str,
     )
 
 
@@ -591,8 +852,12 @@ def tasks():
                     (user_id, title, description, priority, due_date),
                 )
                 conn.commit()
+                if _wants_json_response():
+                    return jsonify({"status": "ok", "id": cur.lastrowid})
                 flash("Task added! One step closer to your goals.", "success")
             else:
+                if _wants_json_response():
+                    return jsonify({"status": "error", "message": "Task title is required."}), 400
                 flash("Task title is required.", "error")
             return redirect(url_for("tasks"))
 
@@ -713,11 +978,14 @@ def toggle_task(task_id: int):
                     f"Great job completing '{task['title']}'! Keep up the momentum.",
                     "Motivation",
                 )
-                flash(f"Completed '{task['title']}'!", "success")
+                if not _wants_json_response():
+                    flash(f"Completed '{task['title']}'!", "success")
             conn.commit()
             evaluate_achievements(conn, user_id)
     finally:
         conn.close()
+    if _wants_json_response():
+        return jsonify({"status": "ok"})
     return redirect(request.referrer or url_for("tasks"))
 
 
@@ -765,8 +1033,12 @@ def habits():
                     (user_id, name, description, frequency),
                 )
                 conn.commit()
+                if _wants_json_response():
+                    return jsonify({"status": "ok", "id": cur.lastrowid})
                 flash("New habit created! Consistency leads to success.", "success")
             else:
+                if _wants_json_response():
+                    return jsonify({"status": "error", "message": "Habit name is required."}), 400
                 flash("Habit name is required.", "error")
             return redirect(url_for("habits"))
 
@@ -989,7 +1261,6 @@ def achievements():
                 completed_tasks,
                 total_habit_completions,
             )
-            # Keep earned badges at 100% even if a streak resets later.
             current_val = (
                 item["target"] if is_earned else min(raw_metric, item["target"])
             )
@@ -1061,7 +1332,7 @@ def achievements():
 @app.route("/notifications")
 @login_required
 def notifications():
-    """Render the dedicated Notifications page listing all user alerts."""
+    """Render the dedicated Notifications page listing alerts & reminders."""
     notif_filter = request.args.get("filter", "All")
     if notif_filter not in ("All", "Unread"):
         notif_filter = "All"
@@ -1075,6 +1346,14 @@ def notifications():
             SELECT * FROM notifications
             WHERE user_id = ?
             ORDER BY created_at DESC, id DESC
+            """,
+            (user_id,),
+        ).fetchall()
+        reminders = conn.execute(
+            """
+            SELECT * FROM reminders
+            WHERE user_id = ? AND is_active = 1
+            ORDER BY remind_at ASC, id DESC
             """,
             (user_id,),
         ).fetchall()
@@ -1093,6 +1372,7 @@ def notifications():
         user=user,
         notifications=filtered_notifications,
         all_notifications=filtered_notifications,
+        reminders=reminders,
         total_notifications=len(all_notifications),
         notif_filter=notif_filter,
         unread_count=unread_count,
@@ -1152,84 +1432,455 @@ def delete_notification(notif_id: int):
     return redirect(request.referrer or url_for("notifications"))
 
 
-def _render_profile_view(active_page: str = "profile"):
-    """Load context and render the shared Profile & Settings template."""
+@app.route("/reminders", methods=["POST"])
+@login_required
+def create_reminder():
+    """Create a custom scheduled reminder for timed pop-up notifications."""
+    title = request.form.get("title", "").strip()
+    remind_at = request.form.get("remind_at", "").strip() or "08:00 AM"
+    if not title:
+        flash("Reminder title is required.", "error")
+        return redirect(request.referrer or url_for("notifications"))
+
     conn = get_db_connection()
     try:
-        user, notifications, unread_count = get_common_context(
-            conn,
-            session["user_id"],
+        conn.execute(
+            """
+            INSERT INTO reminders (user_id, task_id, title, remind_at, is_active)
+            VALUES (?, NULL, ?, ?, 1)
+            """,
+            (session["user_id"], title, remind_at),
         )
+        conn.commit()
+        flash("Custom reminder scheduled!", "success")
+    finally:
+        conn.close()
+    return redirect(request.referrer or url_for("notifications"))
+
+
+@app.route("/api/reminders/due")
+@login_required
+def api_due_reminders():
+    """Return active due reminders and due-today tasks for live pop-up checks."""
+    now = datetime.now()
+    now_minutes = now.hour * 60 + now.minute
+    today_str = date.today().isoformat()
+
+    conn = get_db_connection()
+    try:
+        user_id = session["user_id"]
+        user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        reminders = conn.execute(
+            "SELECT * FROM reminders WHERE user_id = ? AND is_active = 1",
+            (user_id,),
+        ).fetchall()
+
+        due_items: List[Dict[str, Any]] = []
+        for rem in reminders:
+            snoozed_until = rem["snoozed_until"] or ""
+            if snoozed_until:
+                try:
+                    if datetime.fromisoformat(snoozed_until) > now:
+                        continue
+                except ValueError:
+                    pass
+            rem_minutes = _parse_time_to_minutes(rem["remind_at"])
+            if rem_minutes is not None and rem_minutes <= now_minutes:
+                due_items.append(
+                    {
+                        "kind": "reminder",
+                        "id": rem["id"],
+                        "title": rem["title"],
+                        "time": rem["remind_at"],
+                    }
+                )
+
+        # Also surface pending tasks due today or overdue if daily reminder time has passed.
+        daily_min = _parse_time_to_minutes(user["reminder_time"] if user else "08:00 AM")
+        if daily_min is None or now_minutes >= daily_min:
+            due_tasks = conn.execute(
+                """
+                SELECT id, title, priority, due_date FROM tasks
+                WHERE user_id = ? AND status = 'Pending' AND due_date <= ?
+                ORDER BY due_date ASC LIMIT 3
+                """,
+                (user_id, today_str),
+            ).fetchall()
+            for task in due_tasks:
+                due_items.append(
+                    {
+                        "kind": "task",
+                        "id": task["id"],
+                        "title": task["title"],
+                        "priority": task["priority"],
+                        "due_date": task["due_date"],
+                    }
+                )
+    finally:
+        conn.close()
+
+    return jsonify(
+        {
+            "due": due_items,
+            "desktop_notif_enabled": bool(user["desktop_notif_enabled"]) if user else False,
+            "reminder_time": user["reminder_time"] if user else "08:00 AM",
+        }
+    )
+
+
+@app.route("/api/reminders/<int:reminder_id>/snooze", methods=["POST"])
+@login_required
+def api_snooze_reminder(reminder_id: int):
+    """Snooze an active reminder for 15 minutes."""
+    snooze_target = (datetime.now() + timedelta(minutes=15)).isoformat(timespec="seconds")
+    conn = get_db_connection()
+    try:
+        conn.execute(
+            "UPDATE reminders SET snoozed_until = ? WHERE id = ? AND user_id = ?",
+            (snooze_target, reminder_id, session["user_id"]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return jsonify({"status": "ok", "snoozed_until": snooze_target})
+
+
+@app.route("/api/reminders/<int:reminder_id>/dismiss", methods=["POST"])
+@login_required
+def api_dismiss_reminder(reminder_id: int):
+    """Deactivate an active reminder."""
+    conn = get_db_connection()
+    try:
+        conn.execute(
+            "UPDATE reminders SET is_active = 0 WHERE id = ? AND user_id = ?",
+            (reminder_id, session["user_id"]),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    if _wants_json_response():
+        return jsonify({"status": "ok"})
+    return redirect(request.referrer or url_for("notifications"))
+
+
+@app.route("/ai")
+@login_required
+def ai_assistant():
+    """Render the dedicated Hybrid AI & Voice Assistant studio page."""
+    conn = get_db_connection()
+    try:
+        user_id = session["user_id"]
+        user, notifications, unread_count = get_common_context(conn, user_id)
+        raw_msgs = conn.execute(
+            """
+            SELECT id, role, content_enc, suggested_type, suggested_payload, created_at
+            FROM ai_messages
+            WHERE user_id = ?
+            ORDER BY id ASC
+            """,
+            (user_id,),
+        ).fetchall()
+        messages = []
+        for msg in raw_msgs:
+            payload = {}
+            if msg["suggested_payload"]:
+                try:
+                    payload = json.loads(msg["suggested_payload"])
+                except ValueError:
+                    payload = {}
+            messages.append(
+                {
+                    "id": msg["id"],
+                    "role": msg["role"],
+                    "content": decrypt_text(msg["content_enc"]),
+                    "suggested_type": msg["suggested_type"],
+                    "suggested_payload": payload,
+                    "created_at": msg["created_at"],
+                }
+            )
     finally:
         conn.close()
 
     return render_template(
-        "profile.html",
-        active_page=active_page,
+        "ai.html",
+        active_page="ai",
         user=user,
         notifications=notifications,
         unread_count=unread_count,
+        ai_messages=messages,
+    )
+
+
+@app.route("/api/ai/chat", methods=["POST"])
+@login_required
+def api_ai_chat():
+    """Process an AI query/idea request, encrypt history, and return reply JSON."""
+    data = request.get_json(silent=True) or {}
+    prompt = (data.get("message") or request.form.get("message") or "").strip()
+    if not prompt:
+        return jsonify({"error": "Please enter or speak a query first."}), 400
+
+    conn = get_db_connection()
+    try:
+        user_id = session["user_id"]
+        user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+        conn.execute(
+            """
+            INSERT INTO ai_messages (user_id, role, content_enc, suggested_type, suggested_payload)
+            VALUES (?, 'user', ?, 'none', '')
+            """,
+            (user_id, encrypt_text(prompt)),
+        )
+
+        result = _generate_hybrid_ai_reply(conn, user, prompt)
+        conn.execute(
+            """
+            INSERT INTO ai_messages (user_id, role, content_enc, suggested_type, suggested_payload)
+            VALUES (?, 'assistant', ?, ?, ?)
+            """,
+            (
+                user_id,
+                encrypt_text(result["reply"]),
+                result["suggested_type"],
+                json.dumps(result["suggested_payload"]) if result["suggested_payload"] else "",
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    return jsonify(result)
+
+
+@app.route("/api/ai/clear", methods=["POST"])
+@login_required
+def api_ai_clear():
+    """Clear encrypted AI conversation history for the authenticated user."""
+    conn = get_db_connection()
+    try:
+        conn.execute("DELETE FROM ai_messages WHERE user_id = ?", (session["user_id"],))
+        conn.commit()
+    finally:
+        conn.close()
+    if _wants_json_response():
+        return jsonify({"status": "ok"})
+    flash("AI conversation cleared.", "info")
+    return redirect(url_for("ai_assistant"))
+
+
+@app.route("/api/export")
+@login_required
+def api_export_records():
+    """Export all owned user records (excluding secrets) as downloadable JSON."""
+    conn = get_db_connection()
+    try:
+        user_id = session["user_id"]
+        user = conn.execute(
+            """
+            SELECT id, name, email, reminder_time, motivation_type,
+                   ai_provider, voice_enabled, desktop_notif_enabled, created_at
+            FROM users WHERE id = ?
+            """,
+            (user_id,),
+        ).fetchone()
+        tasks_rows = conn.execute("SELECT * FROM tasks WHERE user_id = ?", (user_id,)).fetchall()
+        habits_rows = conn.execute("SELECT * FROM habits WHERE user_id = ?", (user_id,)).fetchall()
+        achievements_rows = conn.execute(
+            "SELECT * FROM achievements WHERE user_id = ?", (user_id,)
+        ).fetchall()
+        reminders_rows = conn.execute(
+            "SELECT * FROM reminders WHERE user_id = ?", (user_id,)
+        ).fetchall()
+        ai_rows = conn.execute(
+            "SELECT id, role, content_enc, suggested_type, created_at FROM ai_messages WHERE user_id = ?",
+            (user_id,),
+        ).fetchall()
+
+        _log_security_event(
+            conn,
+            user_id,
+            "export_data",
+            "Exported decrypted user records backup (JSON)",
+        )
+        conn.commit()
+
+        payload = {
+            "exported_at": datetime.now().isoformat(timespec="seconds"),
+            "user": dict(user) if user else {},
+            "tasks": [dict(r) for r in tasks_rows],
+            "habits": [dict(r) for r in habits_rows],
+            "achievements": [dict(r) for r in achievements_rows],
+            "reminders": [dict(r) for r in reminders_rows],
+            "ai_messages": [
+                {
+                    "id": r["id"],
+                    "role": r["role"],
+                    "content": decrypt_text(r["content_enc"]),
+                    "suggested_type": r["suggested_type"],
+                    "created_at": r["created_at"],
+                }
+                for r in ai_rows
+            ],
+        }
+    finally:
+        conn.close()
+
+    return Response(
+        json.dumps(payload, indent=2),
+        mimetype="application/json",
+        headers={
+            "Content-Disposition": "attachment; filename=growthtrack_backup.json"
+        },
+    )
+
+
+def _render_profile_view(active_page: str = "profile", active_tab: str = "profile"):
+    """Load context, security logs, and masked API key for Settings."""
+    conn = get_db_connection()
+    try:
+        user_id = session["user_id"]
+        user, notifications, unread_count = get_common_context(conn, user_id)
+        reminders = conn.execute(
+            "SELECT * FROM reminders WHERE user_id = ? AND is_active = 1 ORDER BY remind_at ASC",
+            (user_id,),
+        ).fetchall()
+        security_logs = conn.execute(
+            """
+            SELECT event_type, details, created_at
+            FROM security_logs
+            WHERE user_id = ?
+            ORDER BY id DESC
+            LIMIT 10
+            """,
+            (user_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    masked_key = mask_api_key(decrypt_text(user["ai_api_key_enc"] or "")) if user else ""
+    return render_template(
+        "profile.html",
+        active_page=active_page,
+        active_settings_tab=active_tab,
+        user=user,
+        notifications=notifications,
+        unread_count=unread_count,
+        reminders=reminders,
+        security_logs=security_logs,
+        masked_api_key=masked_key,
     )
 
 
 @app.route("/profile", methods=["GET", "POST"])
 @login_required
 def profile():
-    """Display and update account profile, companion preferences, and password."""
+    """Display and update account profile, reminders, AI/voice, and security settings."""
     if request.method == "POST":
+        settings_tab = request.form.get("settings_tab", "profile")
         conn = get_db_connection()
         try:
             user_id = session["user_id"]
             cur = conn.cursor()
-            name = request.form.get("name", "").strip()
-            email = request.form.get("email", "").strip().lower()
+            existing_user = cur.execute(
+                "SELECT * FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+
+            name = request.form.get("name", existing_user["name"]).strip()
+            email = request.form.get("email", existing_user["email"]).strip().lower()
             reminder_time = (
-                request.form.get("reminder_time", "08:00 AM").strip()
+                request.form.get("reminder_time", existing_user["reminder_time"]).strip()
                 or "08:00 AM"
             )
             motivation_type = (
-                request.form.get(
-                    "motivation_type",
-                    "Positive & Friendly",
-                ).strip()
+                request.form.get("motivation_type", existing_user["motivation_type"]).strip()
                 or "Positive & Friendly"
             )
+            ai_provider = _normalize_choice(
+                request.form.get("ai_provider", existing_user["ai_provider"] or "hybrid"),
+                VALID_AI_PROVIDERS,
+                "hybrid",
+            )
+            voice_enabled = (
+                1 if request.form.get("voice_enabled") else 0
+            ) if "voice_present" in request.form else existing_user["voice_enabled"]
+            desktop_notif_enabled = (
+                1 if request.form.get("desktop_notif_enabled") else 0
+            ) if "notif_present" in request.form else existing_user["desktop_notif_enabled"]
+            raw_api_key = request.form.get("ai_api_key", "").strip()
+            clear_api_key = bool(request.form.get("clear_api_key"))
             new_password = request.form.get("new_password", "").strip()
 
-            if name and email:
+            if not name or not email:
+                flash("Name and email cannot be empty.", "error")
+            else:
                 cur.execute(
                     "SELECT id FROM users WHERE email = ? AND id != ?",
                     (email, user_id),
                 )
                 if cur.fetchone():
-                    flash(
-                        "That email is already in use by another account.",
-                        "error",
-                    )
+                    flash("That email is already in use by another account.", "error")
                 else:
+                    api_key_enc = existing_user["ai_api_key_enc"]
+                    if clear_api_key:
+                        api_key_enc = ""
+                        _log_security_event(conn, user_id, "api_key_cleared", "Cleared encrypted API key")
+                    elif raw_api_key:
+                        api_key_enc = encrypt_text(raw_api_key)
+                        _log_security_event(
+                            conn,
+                            user_id,
+                            "api_key_saved",
+                            f"Encrypted {ai_provider} API key stored at rest",
+                        )
+
                     cur.execute(
                         """
                         UPDATE users
                         SET name = ?, email = ?, reminder_time = ?,
-                            motivation_type = ?
+                            motivation_type = ?, ai_provider = ?,
+                            ai_api_key_enc = ?, voice_enabled = ?,
+                            desktop_notif_enabled = ?
                         WHERE id = ?
                         """,
-                        (name, email, reminder_time, motivation_type, user_id),
+                        (
+                            name,
+                            email,
+                            reminder_time,
+                            motivation_type,
+                            ai_provider,
+                            api_key_enc,
+                            voice_enabled,
+                            desktop_notif_enabled,
+                            user_id,
+                        ),
                     )
                     if new_password:
+                        strength, _, guidance = evaluate_password_strength(new_password)
+                        if len(new_password) < 6:
+                            flash("Password must be at least 6 characters.", "error")
+                            conn.commit()
+                            return redirect(url_for("profile", tab=settings_tab))
                         cur.execute(
                             "UPDATE users SET password_hash = ? WHERE id = ?",
                             (generate_password_hash(new_password), user_id),
                         )
+                        _log_security_event(
+                            conn,
+                            user_id,
+                            "password_change",
+                            f"Password updated (strength: {strength}; {guidance})",
+                        )
                     conn.commit()
                     flash("Profile & settings saved successfully!", "success")
-            else:
-                flash("Name and email cannot be empty.", "error")
         finally:
             conn.close()
-        return redirect(url_for("profile"))
+        return redirect(url_for("profile", tab=settings_tab))
 
-    return _render_profile_view(active_page="profile")
+    tab = request.args.get("tab", "profile")
+    if tab not in ("profile", "reminders", "ai", "security"):
+        tab = "profile"
+    return _render_profile_view(active_page="profile", active_tab=tab)
 
 
 @app.route("/settings", methods=["GET", "POST"])
@@ -1238,7 +1889,8 @@ def settings():
     """Serve the settings route cleanly using the Profile & Settings view."""
     if request.method == "POST":
         return profile()
-    return _render_profile_view(active_page="profile")
+    tab = request.args.get("tab", "profile")
+    return _render_profile_view(active_page="profile", active_tab=tab)
 
 
 if __name__ == "__main__":

@@ -4,19 +4,29 @@
 {% block page_subtitle %}Become Better Than Yesterday{% endblock %}
 
 {% block content %}
-<!-- Personalized Greeting Header (Mockup Screen 2) -->
 <section class="greeting-banner">
   <div>
     <h1 class="greeting-title">
       <span>Good Morning, {{ user.name.split()[0] }}!</span>
       <svg class="feather-icon lg" viewBox="0 0 24 24" style="color: var(--gold);"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
     </h1>
-    <p class="greeting-sub">You're doing better than yesterday.</p>
+    <p class="greeting-sub">
+      You're doing better than yesterday.
+      {% if due_today_count and due_today_count > 0 %}
+      · <span style="color:var(--primary); font-weight:600;">{{ due_today_count }} task{{ 's' if due_today_count != 1 else '' }} due today</span>
+      {% endif %}
+    </p>
   </div>
-  <a href="{{ url_for('tasks') }}" class="btn btn-primary btn-sm">
-    <svg class="feather-icon sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-    <span>Plan Today</span>
-  </a>
+  <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <a href="{{ url_for('ai_assistant') }}" class="btn btn-secondary btn-sm">
+      <svg class="feather-icon sm" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path></svg>
+      <span>Ask AI</span>
+    </a>
+    <a href="{{ url_for('tasks') }}" class="btn btn-primary btn-sm">
+      <svg class="feather-icon sm" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+      <span>Plan Today</span>
+    </a>
+  </div>
 </section>
 
 <!-- 3 KPI Summary Cards -->
@@ -59,7 +69,7 @@
   </div>
 </section>
 
-<!-- Lavender "Your Companion Says" Card with Potted Plant SVG (Mockup Screen 2) -->
+<!-- Lavender "Your Companion Says" Card + Quick AI Ask -->
 <section class="companion-card">
   <div class="companion-content">
     <div class="companion-heading">
@@ -67,19 +77,20 @@
       <svg class="feather-icon sm" viewBox="0 0 24 24" style="fill: var(--primary); stroke: var(--primary);"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
     </div>
     <p class="companion-quote">"{{ quote }}"</p>
+    <div style="display:flex; gap:10px; margin-top:12px; flex-wrap:wrap;">
+      <a href="{{ url_for('ai_assistant') }}" class="btn btn-primary btn-sm">Ask AI for Ideas</a>
+      <button type="button" class="btn btn-secondary btn-sm" data-open-ai-drawer>Speak with AI</button>
+    </div>
   </div>
 
   <div class="companion-illustration" aria-hidden="true">
     <svg viewBox="0 0 120 112" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <!-- Leaves -->
       <path d="M60 66C60 44 48 26 30 24C28 40 40 58 60 66Z" fill="#00B894"/>
       <path d="M60 66C60 42 74 22 92 22C92 40 78 58 60 66Z" fill="#10B981"/>
       <path d="M60 66C52 44 54 18 60 10C67 18 68 44 60 66Z" fill="#059669"/>
       <path d="M60 66C44 58 26 54 18 60C28 69 44 70 60 66Z" fill="#34D399"/>
       <path d="M60 66C76 58 94 54 102 60C92 69 76 70 60 66Z" fill="#34D399"/>
-      <!-- Stems -->
       <path d="M60 68V30" stroke="#065F46" stroke-width="2" stroke-linecap="round"/>
-      <!-- Rim & Pot -->
       <rect x="35" y="64" width="50" height="9" rx="4.5" fill="#8E7CF6"/>
       <path d="M40 73H80L75 102C74.5 104.5 72.3 106 69.8 106H50.2C47.7 106 45.5 104.5 45 102L40 73Z" fill="#6C5CE7"/>
       <ellipse cx="60" cy="89" rx="10" ry="3" fill="#A29BFE" opacity="0.45"/>
@@ -109,7 +120,7 @@
   </div>
 </section>
 
-<!-- Side-by-Side Today's Tasks & Today's Habits (Mockup Screen 2) -->
+<!-- Side-by-Side Today's Tasks & Today's Habits -->
 <section class="two-col-grid">
   <div class="card">
     <div class="card-header">
@@ -121,6 +132,7 @@
       <div class="item-row {% if t.status == 'Completed' %}completed{% endif %}">
         <div class="item-main">
           <form method="POST" action="{{ url_for('toggle_task', task_id=t.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button type="submit" class="check-btn {% if t.status == 'Completed' %}checked{% endif %}" title="Toggle completion">
               {% if t.status == 'Completed' %}
               <svg class="feather-icon sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
@@ -158,6 +170,7 @@
       <div class="item-row {% if h.completed_today %}completed{% endif %}">
         <div class="item-main">
           <form method="POST" action="{{ url_for('toggle_habit', habit_id=h.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button type="submit" class="check-btn {% if h.completed_today %}checked{% endif %}" title="Log habit for today">
               {% if h.completed_today %}
               <svg class="feather-icon sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>

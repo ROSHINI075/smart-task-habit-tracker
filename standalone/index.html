@@ -17,9 +17,99 @@
 </head>
 <body>
   <!-- =======================================================================
+       PUBLIC HOME / LANDING VIEW (Before Login)
+       ======================================================================= -->
+  <div id="homeView" class="landing-page">
+    <header class="landing-nav">
+      <div class="landing-nav-inner">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div class="brand-logo" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title">GrowthTrack</div>
+            <div class="brand-sub">Your Companion for Consistent Growth</div>
+          </div>
+        </div>
+        <div class="landing-nav-actions">
+          <button class="icon-btn" type="button" data-toggle-theme title="Toggle Light/Dark Mode" aria-label="Toggle theme">
+            <span data-theme-icon></span>
+          </button>
+          <button id="homeSignInBtn" type="button" class="btn btn-secondary btn-sm">Sign In</button>
+          <button id="homeDemoBtn" type="button" class="btn btn-primary btn-sm">Try Demo</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="landing-main">
+      <section class="landing-hero">
+        <div class="landing-hero-copy">
+          <span class="badge badge-primary" style="margin-bottom: 14px;">Become Better Than Yesterday</span>
+          <h1>Plan Clearly, Build Streaks &amp; Talk With Your AI Growth Companion.</h1>
+          <p class="landing-hero-sub">
+            A supportive productivity workspace combining daily tasks, 7-day habit streaks, live reminder pop-ups, voice-enabled AI brainstorming, and AES-GCM encrypted browser storage.
+          </p>
+          <div class="landing-cta-row">
+            <button id="homeGetStartedBtn" type="button" class="btn btn-primary">Get Started Free →</button>
+            <button id="homeDemoHeroBtn" type="button" class="btn btn-secondary">🚀 One-Click Demo (Roshini P)</button>
+          </div>
+          <div class="landing-loop-pills">
+            <span>Celebrate</span> → <span>Encourage</span> → <span>Plan</span> → <span>Act</span> → <span>Achieve</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="padding:18px; border-radius:14px; background:var(--primary-soft); margin-bottom:14px;">
+            <div style="font-weight:700; color:var(--primary); margin-bottom:6px;">🎙️ Voice AI Companion</div>
+            <div style="font-size:0.92rem;">"Ask for study ideas, prioritize today's tasks, or tap the mic to speak hands-free."</div>
+          </div>
+          <div class="stats-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;">
+            <div class="card" style="padding:14px;">
+              <div class="stat-label">Progress</div>
+              <div class="stat-value" style="font-size:1.3rem; color:var(--primary);">82%</div>
+            </div>
+            <div class="card" style="padding:14px;">
+              <div class="stat-label">Streak</div>
+              <div class="stat-value" style="font-size:1.3rem; color:var(--secondary);">15 Days</div>
+            </div>
+            <div class="card" style="padding:14px;">
+              <div class="stat-label">Security</div>
+              <div class="stat-value" style="font-size:1.3rem; color:#D97706;">AES-GCM</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="landing-features">
+        <article class="card landing-feature-card">
+          <h3>✅ Tasks &amp; 7-Day Habits</h3>
+          <p>Prioritize daily responsibilities, log recurring habits, and track streaks with 7-day consistency dots.</p>
+        </article>
+        <article class="card landing-feature-card">
+          <h3>🎙️ Hybrid Voice AI Assistant</h3>
+          <p>Ask queries, brainstorm project/study ideas, speak with Web Speech mic input, and add AI suggestions in one click.</p>
+        </article>
+        <article class="card landing-feature-card">
+          <h3>🔔 Pop-up &amp; Timed Reminders</h3>
+          <p>Live reminder pop-ups with Snooze &amp; Mark Done actions plus optional browser desktop notifications.</p>
+        </article>
+        <article class="card landing-feature-card">
+          <h3>🔒 AES-GCM Encryption</h3>
+          <p>API keys and AI conversation records are encrypted at rest via Web Crypto AES-GCM, with one-click JSON export.</p>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <!-- =======================================================================
        AUTHENTICATION VIEW (Mockup Screen 1: Login / Register)
        ======================================================================= -->
-  <div id="authView" class="auth-page">
+  <div id="authView" class="auth-page hidden">
+    <div style="position: fixed; top: 18px; left: 18px; z-index: 20;">
+      <button id="authBackHomeBtn" type="button" class="btn btn-secondary btn-sm">← Home</button>
+    </div>
     <div class="auth-theme-toggle">
       <button class="icon-btn" type="button" data-toggle-theme title="Toggle Light/Dark Mode" aria-label="Toggle theme">
         <span data-theme-icon></span>
@@ -303,6 +393,17 @@
           <span>Achievements</span>
         </button>
 
+        <button type="button" class="nav-item" data-nav="ai">
+          <span class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+              <line x1="12" y1="19" x2="12" y2="23"></line>
+            </svg>
+          </span>
+          <span>AI Assistant</span>
+        </button>
+
         <button type="button" class="nav-item" data-nav="notifications">
           <span class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -326,6 +427,16 @@
       </nav>
 
       <div class="sidebar-footer">
+        <button id="welcomeViewBtn" type="button" class="nav-item">
+          <span class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="2" y1="12" x2="22" y2="12"></line>
+              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+            </svg>
+          </span>
+          <span>Welcome Page</span>
+        </button>
         <button id="logoutBtn" type="button" class="nav-item nav-item-logout">
           <span class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -411,6 +522,37 @@
       <div id="modalBody" class="modal-body"></div>
     </div>
   </div>
+
+  <!-- Floating AI Voice & Chat Companion -->
+  <button id="aiFabBtn" type="button" class="ai-fab hidden" title="Ask or Speak with AI Assistant" aria-label="Open AI Assistant">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+      <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+      <line x1="12" y1="19" x2="12" y2="23"></line>
+    </svg>
+    <span>AI Companion</span>
+  </button>
+
+  <aside id="aiDrawer" class="ai-drawer" aria-label="AI Voice Companion">
+    <div class="ai-drawer-header">
+      <div>
+        <div style="font-weight:700; font-size:0.98rem;">GrowthTrack AI</div>
+        <div style="font-size:0.74rem; color:var(--text-muted);">Ask queries, brainstorm, or speak</div>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button type="button" class="btn btn-secondary btn-sm" data-nav="ai">Full View</button>
+        <button id="aiDrawerCloseBtn" type="button" class="icon-btn" style="width:32px;height:32px;" aria-label="Close AI Companion">✕</button>
+      </div>
+    </div>
+    <div id="aiDrawerFeed" class="ai-drawer-feed"></div>
+    <form id="aiDrawerForm" class="ai-input-bar" style="padding:12px; border-top:1px solid var(--border-color);">
+      <button id="aiDrawerMicBtn" type="button" class="icon-btn" title="Voice Input" aria-label="Speak with AI">🎙️</button>
+      <input id="aiDrawerInput" type="text" class="form-control" placeholder="Ask or speak..." autocomplete="off">
+      <button type="submit" class="btn btn-primary btn-sm">Ask</button>
+    </form>
+  </aside>
+
+  <div id="reminderPopupContainer" class="reminder-popup-container" aria-live="polite"></div>
 
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 

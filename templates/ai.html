@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}AI Assistant — Smart Task &amp; Habit Tracker{% endblock %}
+{% block page_title %}AI Assistant{% endblock %}
+{% block page_subtitle %}Ask queries, brainstorm ideas, or speak hands-free with your companion{% endblock %}
+
+{% block content %}
+<section class="page-action-header">
+  <div>
+    <h1 style="font-size: 1.4rem;">GrowthTrack AI Studio</h1>
+    <p style="font-size: 0.86rem; color: var(--text-muted);">
+      Hybrid Mode ({{ user.ai_provider or 'hybrid' }}) · Encrypted conversation store · Voice {{ 'enabled' if user.voice_enabled else 'muted' }}
+    </p>
+  </div>
+  <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <button id="aiVoiceReplyToggle" type="button" class="btn btn-secondary btn-sm" data-voice-enabled="{{ 1 if user.voice_enabled else 0 }}">
+      <svg class="feather-icon sm" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+      <span>Auto-Speak: {{ 'On' if user.voice_enabled else 'Off' }}</span>
+    </button>
+    <form method="POST" action="{{ url_for('api_ai_clear') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn-secondary btn-sm">Clear History</button>
+    </form>
+  </div>
+</section>
+
+<section class="card ai-studio-card">
+  <!-- Quick Prompts -->
+  <div class="ai-prompt-chips">
+    <button type="button" class="pill" data-ai-prompt="What should I prioritize today?">Plan Today</button>
+    <button type="button" class="pill" data-ai-prompt="Give me 3 productivity and study ideas">Brainstorm Ideas</button>
+    <button type="button" class="pill" data-ai-prompt="I feel tired, motivate me">Motivate Me</button>
+    <button type="button" class="pill" data-ai-prompt="Add task Finish weekly review">Add Task via AI</button>
+    <button type="button" class="pill" data-ai-prompt="Add habit 15 minutes reading">Add Habit via AI</button>
+  </div>
+
+  <!-- Chat Transcript -->
+  <div id="aiStudioFeed" class="ai-feed">
+    {% for msg in ai_messages %}
+    <div class="ai-bubble {{ msg.role }}">
+      <div class="ai-bubble-meta">
+        <span>{{ 'You' if msg.role == 'user' else 'GrowthTrack AI' }}</span>
+        {% if msg.role == 'assistant' %}
+        <button type="button" class="btn-ghost btn-sm" data-speak-text="{{ msg.content }}" title="Read aloud" aria-label="Read aloud">
+          <svg class="feather-icon sm" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+        </button>
+        {% endif %}
+      </div>
+      <div class="ai-bubble-text">{{ msg.content }}</div>
+
+      {% if msg.suggested_type == 'task' and msg.suggested_payload %}
+      <div class="ai-action-row">
+        <button
+          type="button"
+          class="btn btn-primary btn-sm"
+          data-ai-create-task
+          data-title="{{ msg.suggested_payload.get('title', '') }}"
+          data-desc="{{ msg.suggested_payload.get('description', '') }}"
+          data-priority="{{ msg.suggested_payload.get('priority', 'Medium') }}"
+          data-due="{{ msg.suggested_payload.get('due_date', '') }}"
+        >
+          + Add as Task: {{ msg.suggested_payload.get('title', '') }}
+        </button>
+      </div>
+      {% elif msg.suggested_type == 'habit' and msg.suggested_payload %}
+      <div class="ai-action-row">
+        <button
+          type="button"
+          class="btn btn-success btn-sm"
+          data-ai-create-habit
+          data-name="{{ msg.suggested_payload.get('name', '') }}"
+          data-desc="{{ msg.suggested_payload.get('description', '') }}"
+          data-freq="{{ msg.suggested_payload.get('frequency', 'Daily') }}"
+        >
+          + Add as Habit: {{ msg.suggested_payload.get('name', '') }}
+        </button>
+      </div>
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="empty-state">Ask a question or tap the microphone to speak with GrowthTrack AI!</div>
+    {% endfor %}
+  </div>
+
+  <!-- Query + Voice Input Bar -->
+  <form id="aiStudioForm" class="ai-input-bar">
+    <button id="aiStudioMicBtn" type="button" class="icon-btn" title="Speak with AI (Voice Input)" aria-label="Voice input">
+      <svg class="feather-icon" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line><line x1="8" y1="23" x2="16" y2="23"></line></svg>
+    </button>
+    <input id="aiStudioInput" type="text" class="form-control" placeholder="Ask for ideas, task help, or tap the mic to talk..." autocomplete="off">
+    <button type="submit" class="btn btn-primary">Send</button>
+  </form>
+  <div id="aiVoiceStatus" class="ai-voice-status"></div>
+</section>
+{% endblock %}

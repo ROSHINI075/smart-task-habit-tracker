@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Notifications — Smart Task &amp; Habit Tracker{% endblock %}
-{% block page_title %}Notifications{% endblock %}
-{% block page_subtitle %}Stay updated with achievements, reminders, and companion encouragement{% endblock %}
+{% block title %}Notifications &amp; Reminders — Smart Task &amp; Habit Tracker{% endblock %}
+{% block page_title %}Notifications &amp; Reminders{% endblock %}
+{% block page_subtitle %}Stay updated with timed reminders, achievements, and companion encouragement{% endblock %}
 
 {% block content %}
 {% set notif_items = all_notifications if all_notifications is defined else notifications %}
@@ -9,7 +9,7 @@
 
 <section class="page-action-header">
   <div>
-    <h1 style="font-size: 1.4rem;">Notifications</h1>
+    <h1 style="font-size: 1.4rem;">Notifications &amp; Reminders</h1>
     <p style="font-size: 0.86rem; color: var(--text-muted);">
       {% if unread_count > 0 %}
         You have {{ unread_count }} unread update{{ 's' if unread_count != 1 else '' }}.
@@ -19,14 +19,61 @@
     </p>
   </div>
 
-  {% if unread_count > 0 %}
-  <button id="markAllReadBtn" type="button" class="btn btn-secondary btn-sm">
-    <svg class="feather-icon sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
-    <span>Mark All Read</span>
-  </button>
+  <div style="display:flex; gap:10px; flex-wrap:wrap;">
+    <button id="testReminderPopupBtn" type="button" class="btn btn-secondary btn-sm">Preview Pop-up</button>
+    {% if unread_count > 0 %}
+    <button id="markAllReadBtn" type="button" class="btn btn-primary btn-sm">
+      <svg class="feather-icon sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+      <span>Mark All Read</span>
+    </button>
+    {% endif %}
+  </div>
+</section>
+
+<!-- Custom Scheduled Reminder Card -->
+<section class="card">
+  <div class="card-header">
+    <h2 class="card-title">Schedule a Timed Reminder</h2>
+    <span class="badge badge-primary">{{ reminders|length if reminders is defined else 0 }} Active</span>
+  </div>
+  <form method="POST" action="{{ url_for('create_reminder') }}" class="form-grid">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="form-group">
+      <label class="form-label" for="remTitle">Reminder Message</label>
+      <input id="remTitle" type="text" name="title" class="form-control" placeholder="e.g., Evening DSA review" required>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="remTime">Remind At</label>
+      <select id="remTime" name="remind_at" class="form-control">
+        {% for t in ["07:00 AM", "08:00 AM", "09:00 AM", "12:00 PM", "03:00 PM", "06:00 PM", "08:00 PM", "09:00 PM"] %}
+        <option value="{{ t }}">{{ t }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group" style="justify-content:flex-end;">
+      <button type="submit" class="btn btn-primary">+ Add Reminder</button>
+    </div>
+  </form>
+
+  {% if reminders is defined and reminders %}
+  <div class="item-list" style="margin-top: 14px;">
+    {% for r in reminders %}
+    <div class="item-row">
+      <div class="item-main">
+        <span class="badge badge-sky">{{ r.remind_at }}</span>
+        <div class="item-title">{{ r.title }}</div>
+      </div>
+      <form method="POST" action="{{ url_for('api_dismiss_reminder', reminder_id=r.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn-ghost btn-sm" title="Dismiss reminder">Dismiss</button>
+      </form>
+    </div>
+    {% endfor %}
+  </div>
   {% endif %}
 </section>
 
+<!-- Notifications Feed -->
 <section class="card">
   <div class="toolbar" style="margin-bottom: 18px;">
     <div class="filter-tabs" role="tablist">
@@ -68,10 +115,12 @@
       <div class="item-actions">
         {% if n.is_read == 0 %}
         <form method="POST" action="{{ url_for('mark_single_notification_read', notif_id=n.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button type="submit" class="btn btn-secondary btn-sm">Mark read</button>
         </form>
         {% endif %}
         <form method="POST" action="{{ url_for('delete_notification', notif_id=n.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button type="submit" class="btn btn-ghost btn-sm" title="Dismiss notification" aria-label="Dismiss notification">
             <svg class="feather-icon sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
           </button>

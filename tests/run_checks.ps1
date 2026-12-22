@@ -176,17 +176,21 @@ Write-Host "Project Root: $ProjectRoot`n"
 $ExpectedFiles = @(
     "app.py",
     "database.py",
+    "security.py",
     "requirements.txt",
     "README.md",
     "docs\PROJECT_GUIDE.md",
+    "docs\APPLICATION_OUTLINE.md",
     "static\css\style.css",
     "static\js\main.js",
+    "templates\home.html",
     "templates\base.html",
     "templates\auth.html",
     "templates\dashboard.html",
     "templates\tasks.html",
     "templates\habits.html",
     "templates\achievements.html",
+    "templates\ai.html",
     "templates\notifications.html",
     "templates\profile.html",
     "standalone\index.html",
@@ -250,8 +254,8 @@ foreach ($tpl in $TemplateFiles) {
     }
 }
 
-# Verify base.html and auth.html reference style.css and main.js
-foreach ($shellName in @("base.html", "auth.html")) {
+# Verify base.html, auth.html, and home.html reference style.css and main.js
+foreach ($shellName in @("base.html", "auth.html", "home.html")) {
     $shellPath = Join-Path (Join-Path $ProjectRoot "templates") $shellName
     if (Test-Path $shellPath) {
         $shellContent = Get-Content -Path $shellPath -Raw -Encoding UTF8
@@ -310,7 +314,7 @@ if ($PyCmd -and $PyCmd.Source -notlike "*WindowsApps*") {
     $PythonExe = $PyCmd.Source
 }
 if ($PythonExe) {
-    foreach ($pyRel in @("app.py", "database.py", "tests\test_app.py")) {
+    foreach ($pyRel in @("app.py", "database.py", "security.py", "tests\test_app.py")) {
         $pyPath = Join-Path $ProjectRoot $pyRel
         & $PythonExe -m py_compile $pyPath 2>$null
         if ($LASTEXITCODE -eq 0) {

@@ -93,6 +93,8 @@
 
   // UI view state
   let activePage = "dashboard";
+  let guestView = "home";
+  let settingsTab = "profile";
   let taskFilter = "All";
   let taskSearch = "";
   let habitFilter = "All";
@@ -100,6 +102,8 @@
   let badgeFilter = "All";
   let notifFilter = "All";
   let openKebabId = null;
+  const CRYPTO_KEY_STORE = "stht_aes_gcm_key_v1";
+  const decryptedAiCache = {};
 
   /**
    * Returns an ISO date string (YYYY-MM-DD) offset by `offsetDays` from today.
@@ -208,6 +212,10 @@
           reminderTime: "08:00 AM",
           motivationType: "Positive & Friendly",
           avatarStyle: "lavender",
+          aiProvider: "hybrid",
+          aiApiKeyEnc: "",
+          voiceEnabled: true,
+          desktopNotifEnabled: false,
         },
       ],
       tasks: [
@@ -300,11 +308,43 @@
           isRead: false,
         },
       ],
+      reminders: [
+        {
+          id: 1,
+          userId: demoUserId,
+          title: "Morning habit & top priority review",
+          remindAt: "08:00 AM",
+          snoozedUntil: "",
+          isActive: true,
+        },
+      ],
+      aiMessages: [
+        {
+          id: 1,
+          userId: demoUserId,
+          role: "assistant",
+          contentEnc:
+            "Hi Roshini! Ask me for study ideas, task prioritization, or tap the mic to talk through your plan for today.",
+          suggestedType: "none",
+          suggestedPayload: null,
+          createdAt: isoDate(0),
+        },
+      ],
+      securityLogs: [
+        {
+          id: 1,
+          userId: demoUserId,
+          eventType: "register",
+          details: "Demo workspace initialized with AES-GCM encrypted store",
+          createdAt: isoDate(0),
+        },
+      ],
     };
   }
 
   /**
    * Loads persisted state from LocalStorage, or seeds fresh demo data if absent/corrupted.
+   * Ensures newer arrays (`reminders`, `aiMessages`, `securityLogs`) exist on migrated data.
    * @returns {Object} Loaded database state.
    */
   function loadState() {
@@ -312,7 +352,18 @@
       const raw = localStorage.getItem(STORE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.users)) return parsed;
+        if (parsed && Array.isArray(parsed.users)) {
+          parsed.reminders = Array.isArray(parsed.reminders) ? parsed.reminders : [];
+          parsed.aiMessages = Array.isArray(parsed.aiMessages) ? parsed.aiMessages : [];
+          parsed.securityLogs = Array.isArray(parsed.securityLogs) ? parsed.securityLogs : [];
+          parsed.users.forEach((u) => {
+            if (!u.aiProvider) u.aiProvider = "hybrid";
+            if (typeof u.aiApiKeyEnc !== "string") u.aiApiKeyEnc = "";
+            if (typeof u.voiceEnabled !== "boolean") u.voiceEnabled = true;
+            if (typeof u.desktopNotifEnabled !== "boolean") u.desktopNotifEnabled = false;
+          });
+          return parsed;
+        }
       }
     } catch (_) {
       // Fallback to fresh demo state if LocalStorage JSON is malformed
@@ -738,6 +789,8 @@
           <p class="companion-quote">"${escapeHtml(quote)}"</p>
           <div class="companion-actions">
             <button type="button" class="btn btn-secondary btn-sm" data-nav="tasks">Plan Today</button>
+            <button type="button" class="btn btn-primary btn-sm" data-nav="ai">Ask AI for Ideas</button>
+            <button type="button" class="link-btn" data-open-ai-drawer>Speak with AI</button>
             <button type="button" class="link-btn" data-nav="habits">Check in habits</button>
           </div>
         </div>
@@ -1211,19 +1264,490 @@
     `;
   }
 
+  // =========================================================================
+  // Web Crypto AES-GCM Encryption, Hybrid AI Engine, Voice & Reminders
+  // =========================================================================
+
+  async function getAesGcmKey() {
+    if (!window.crypto || !window.crypto.subtle) return null;
+    try {
+      let rawB64 = localStorage.getItem(CRYPTO_KEY_STORE);
+      if (!rawB64) {
+        const keyObj = await window.crypto.subtle.generateKey(
+          { name: "AES-GCM", length: 256 },
+          true,
+          ["encrypt", "decrypt"]
+        );
+        const exported = await window.crypto.subtle.exportKey("raw", keyObj);
+        rawB64 = btoa(String.fromCharCode(...new Uint8Array(exported)));
+        localStorage.setItem(CRYPTO_KEY_STORE, rawB64);
+        return keyObj;
+      }
+      const bytes = Uint8Array.from(atob(rawB64), (c) => c.charCodeAt(0));
+      return await window.crypto.subtle.importKey("raw", bytes, { name: "AES-GCM" }, false, [
+        "encrypt",
+        "decrypt",
+      ]);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function encryptAesGcm(plaintext) {
+    if (!plaintext) return "";
+    const key = await getAesGcmKey();
+    if (!key) return plaintext;
+    const iv = window.crypto.getRandomValues(new Uint8Array(12));
+    const encoded = new TextEncoder().encode(plaintext);
+    const cipherBuf = await window.crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, encoded);
+    const combined = new Uint8Array(iv.length + cipherBuf.byteLength);
+    combined.set(iv, 0);
+    combined.set(new Uint8Array(cipherBuf), iv.length);
+    return `aesgcm:v1:${btoa(String.fromCharCode(...combined))}`;
+  }
+
+  async function decryptAesGcm(token) {
+    if (!token) return "";
+    if (!token.startsWith("aesgcm:v1:")) return token;
+    const key = await getAesGcmKey();
+    if (!key) return "[Encrypted record]";
+    try {
+      const bin = Uint8Array.from(atob(token.slice(10)), (c) => c.charCodeAt(0));
+      const iv = bin.slice(0, 12);
+      const data = bin.slice(12);
+      const plainBuf = await window.crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data);
+      return new TextDecoder().decode(plainBuf);
+    } catch (_) {
+      return "[Encrypted record]";
+    }
+  }
+
+  function logSecurityEvent(userId, eventType, details) {
+    db.securityLogs.unshift({
+      id: db.nextId++,
+      userId,
+      eventType,
+      details,
+      createdAt: isoDate(0),
+    });
+    if (db.securityLogs.length > 30) db.securityLogs.length = 30;
+  }
+
+  function maskKeyPreview(plain) {
+    if (!plain) return "";
+    if (plain.length <= 8) return "••••••••";
+    return `${plain.slice(0, 4)}••••••${plain.slice(-4)}`;
+  }
+
+  function speakAiReply(text) {
+    if (!("speechSynthesis" in window) || !text) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.rate = 1.02;
+    window.speechSynthesis.speak(utter);
+  }
+
+  function startVoiceInput(micBtn, inputEl, statusEl, onTranscript) {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      showToast("Voice input requires Chrome/Edge Web Speech API. Type your query instead.", "info");
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = "en-US";
+    rec.interimResults = false;
+    micBtn.classList.add("listening");
+    if (statusEl) statusEl.textContent = "Listening... speak your question or idea.";
+    rec.onresult = (event) => {
+      const transcript = event.results[0][0].transcript;
+      inputEl.value = transcript;
+      if (statusEl) statusEl.textContent = `Heard: "${transcript}"`;
+      if (onTranscript) onTranscript(transcript);
+    };
+    rec.onerror = () => {
+      if (statusEl) statusEl.textContent = "Could not hear voice input. Try again or type.";
+    };
+    rec.onend = () => micBtn.classList.remove("listening");
+    rec.start();
+  }
+
+  function generateLocalHybridReply(user, prompt) {
+    const lower = prompt.toLowerCase();
+    const todayStr = isoDate(0);
+    const pendingTasks = db.tasks.filter((t) => t.userId === user.id && t.status === "Pending");
+    const userHabits = db.habits.filter((h) => h.userId === user.id);
+    const unchecked = userHabits.filter((h) => !h.completions.includes(todayStr)).map((h) => h.name);
+    let maxStreak = 0;
+    userHabits.forEach((h) => {
+      maxStreak = Math.max(maxStreak, calculateStreak(h.completions));
+    });
+
+    let suggestedType = "none";
+    let suggestedPayload = null;
+
+    if (lower.startsWith("add task ") || lower.includes("create task")) {
+      const title = prompt.split(/task/i).pop().replace(/^[\s:.-]+/, "") || "Focused 25-min priority sprint";
+      suggestedType = "task";
+      suggestedPayload = {
+        title: title.slice(0, 90),
+        description: "Suggested via GrowthTrack AI Assistant",
+        priority: lower.includes("urgent") || lower.includes("high") ? "High" : "Medium",
+        dueDate: todayStr,
+      };
+    } else if (lower.startsWith("add habit ") || lower.includes("create habit")) {
+      const name = prompt.split(/habit/i).pop().replace(/^[\s:.-]+/, "") || "15-minute daily focus";
+      suggestedType = "habit";
+      suggestedPayload = {
+        name: name.slice(0, 60),
+        description: "Suggested via GrowthTrack AI Assistant",
+        frequency: "Daily",
+      };
+    } else if (/(idea|brainstorm|suggest|project|study)/.test(lower)) {
+      suggestedType = "task";
+      suggestedPayload = {
+        title: "25-min Deep Work Outline",
+        description: "Break goal into 3 tiny steps and finish step 1 today",
+        priority: "Medium",
+        dueDate: todayStr,
+      };
+    } else if (/(habit|routine|morning|evening)/.test(lower)) {
+      suggestedType = "habit";
+      suggestedPayload = {
+        name: "5-min Evening Reflection",
+        description: "Write 1 win and tomorrow's top priority",
+        frequency: "Daily",
+      };
+    }
+
+    const firstName = user.name.split(" ")[0];
+    let reply;
+    if (/(plan|today|priority|focus|what should i do)/.test(lower)) {
+      const top = pendingTasks[0] ? pendingTasks[0].title : "Add one key task for today";
+      const hab = unchecked[0] || "all habits already checked in";
+      reply = `Here is your focus plan, ${firstName}: start with '${top}' for 25 uninterrupted minutes, then check in '${hab}'. You have ${pendingTasks.length} pending task(s) and a ${maxStreak}-day best streak!`;
+    } else if (/(idea|brainstorm|suggest|study)/.test(lower)) {
+      reply = `3 quick growth ideas for you, ${firstName}: (1) Run a 25-minute Pomodoro sprint on your highest-priority task; (2) Pair a new 5-minute habit right after your morning drink of water; (3) End today by reviewing 1 win to protect your streak.`;
+    } else if (/(tired|stuck|motivate|stress|overwhelm)/.test(lower)) {
+      reply = `Take a breath, ${firstName}. Progress doesn't require perfection—only one small step. You've already built a ${maxStreak}-day streak! Pick just one 5-minute action right now.`;
+    } else if (suggestedType === "task") {
+      reply = `Ready to add task '${suggestedPayload.title}' (${suggestedPayload.priority} priority). Click '+ Add as Task' below to save it!`;
+    } else if (suggestedType === "habit") {
+      reply = `Great routine choice! Click '+ Add as Habit' below to start tracking '${suggestedPayload.name}'.`;
+    } else {
+      const top = pendingTasks[0] ? pendingTasks[0].title : "create your next goal";
+      reply = `Hi ${firstName}! You have ${pendingTasks.length} pending task(s), ${unchecked.length} habit(s) left today, and a ${maxStreak}-day best streak. Ask me to plan today, brainstorm ideas, or say 'Add task ...' — next up is '${top}'.`;
+    }
+    return { reply, suggestedType, suggestedPayload };
+  }
+
+  async function callOptionalExternalAi(user, prompt) {
+    const plainKey = await decryptAesGcm(user.aiApiKeyEnc || "");
+    if (!plainKey || (user.aiProvider !== "gemini" && user.aiProvider !== "openai")) return null;
+    try {
+      if (user.aiProvider === "gemini") {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(plainKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: `You are GrowthTrack AI, a friendly productivity coach. Reply concisely.\nUser: ${prompt}` }] }],
+            }),
+          }
+        );
+        const data = await res.json();
+        return data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
+      }
+      if (user.aiProvider === "openai") {
+        const res = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${plainKey}` },
+          body: JSON.stringify({
+            model: "gpt-4o-mini",
+            messages: [
+              { role: "system", content: "You are GrowthTrack AI, a friendly productivity coach. Reply concisely." },
+              { role: "user", content: prompt },
+            ],
+            max_tokens: 220,
+          }),
+        });
+        const data = await res.json();
+        return data?.choices?.[0]?.message?.content?.trim() || null;
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
+  async function handleAiPrompt(user, promptText) {
+    const prompt = (promptText || "").trim();
+    if (!prompt) return;
+
+    const userMsgId = db.nextId++;
+    decryptedAiCache[userMsgId] = prompt;
+    db.aiMessages.push({
+      id: userMsgId,
+      userId: user.id,
+      role: "user",
+      contentEnc: await encryptAesGcm(prompt),
+      suggestedType: "none",
+      suggestedPayload: null,
+      createdAt: isoDate(0),
+    });
+
+    const localResult = generateLocalHybridReply(user, prompt);
+    const extReply = await callOptionalExternalAi(user, prompt);
+    const finalReply = extReply || localResult.reply;
+
+    const botMsgId = db.nextId++;
+    decryptedAiCache[botMsgId] = finalReply;
+    db.aiMessages.push({
+      id: botMsgId,
+      userId: user.id,
+      role: "assistant",
+      contentEnc: await encryptAesGcm(finalReply),
+      suggestedType: localResult.suggestedType,
+      suggestedPayload: localResult.suggestedPayload,
+      createdAt: isoDate(0),
+    });
+
+    saveState(db);
+    if (user.voiceEnabled) speakAiReply(finalReply);
+    renderAiDrawerFeed(user);
+    if (activePage === "ai") renderApp();
+  }
+
+  function renderAiMessagesHtml(user) {
+    const msgs = db.aiMessages.filter((m) => m.userId === user.id);
+    if (!msgs.length) {
+      return `<div class="empty-state">Ask a question or tap the microphone to speak with GrowthTrack AI!</div>`;
+    }
+    return msgs
+      .map((m) => {
+        const text = decryptedAiCache[m.id] || (m.contentEnc.startsWith("aesgcm:v1:") ? "Decrypting..." : m.contentEnc);
+        if (m.contentEnc.startsWith("aesgcm:v1:") && !decryptedAiCache[m.id]) {
+          decryptAesGcm(m.contentEnc).then((plain) => {
+            decryptedAiCache[m.id] = plain;
+            const el = document.querySelector(`[data-ai-msg-text="${m.id}"]`);
+            if (el) el.textContent = plain;
+          });
+        }
+        let actionHtml = "";
+        if (m.suggestedType === "task" && m.suggestedPayload) {
+          actionHtml = `<div class="ai-action-row"><button type="button" class="btn btn-primary btn-sm" data-ai-add-task="${m.id}">+ Add as Task: ${escapeHtml(m.suggestedPayload.title)}</button></div>`;
+        } else if (m.suggestedType === "habit" && m.suggestedPayload) {
+          actionHtml = `<div class="ai-action-row"><button type="button" class="btn btn-success btn-sm" data-ai-add-habit="${m.id}">+ Add as Habit: ${escapeHtml(m.suggestedPayload.name)}</button></div>`;
+        }
+        return `
+        <div class="ai-bubble ${m.role}">
+          <div class="ai-bubble-meta">
+            <span>${m.role === "user" ? "You" : "GrowthTrack AI"}</span>
+            ${m.role === "assistant" ? `<button type="button" class="btn-danger-ghost btn-sm" style="color:inherit;padding:2px 6px;" data-speak-ai="${m.id}" title="Read aloud">🔊</button>` : ""}
+          </div>
+          <div class="ai-bubble-text" data-ai-msg-text="${m.id}">${escapeHtml(text)}</div>
+          ${actionHtml}
+        </div>`;
+      })
+      .join("");
+  }
+
+  function renderAiDrawerFeed(user) {
+    const feed = document.getElementById("aiDrawerFeed");
+    if (!feed || !user) return;
+    feed.innerHTML = renderAiMessagesHtml(user);
+    feed.scrollTop = feed.scrollHeight;
+  }
+
+  function renderAiStudio(user) {
+    document.getElementById("pageTitle").textContent = "AI Assistant";
+    document.getElementById("pageSubtitle").textContent = "Ask queries, brainstorm ideas, or speak hands-free with your companion";
+
+    document.getElementById("pageContent").innerHTML = `
+      <section class="section-header-row">
+        <div>
+          <h1 class="section-title">GrowthTrack AI Studio</h1>
+          <p style="font-size:0.84rem; color:var(--text-muted);">
+            Hybrid Mode (${escapeHtml(user.aiProvider || "hybrid")}) · AES-GCM encrypted store · Voice ${user.voiceEnabled ? "enabled" : "muted"}
+          </p>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" id="toggleAutoSpeakBtn">
+            Auto-Speak: ${user.voiceEnabled ? "On" : "Off"}
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="clearAiHistoryBtn">Clear History</button>
+        </div>
+      </section>
+
+      <section class="card ai-studio-card">
+        <div class="ai-prompt-chips">
+          <button type="button" class="pill" data-ai-chip="What should I prioritize today?">Plan Today</button>
+          <button type="button" class="pill" data-ai-chip="Give me 3 productivity and study ideas">Brainstorm Ideas</button>
+          <button type="button" class="pill" data-ai-chip="I feel tired, motivate me">Motivate Me</button>
+          <button type="button" class="pill" data-ai-chip="Add task Finish weekly review">Add Task via AI</button>
+          <button type="button" class="pill" data-ai-chip="Add habit 15 minutes reading">Add Habit via AI</button>
+        </div>
+
+        <div id="aiStudioFeed" class="ai-feed">
+          ${renderAiMessagesHtml(user)}
+        </div>
+
+        <form id="aiStudioForm" class="ai-input-bar">
+          <button id="aiStudioMicBtn" type="button" class="icon-btn" title="Speak with AI (Voice Input)">🎙️</button>
+          <input id="aiStudioInput" type="text" class="form-control" placeholder="Ask for ideas, task help, or tap the mic to talk..." autocomplete="off">
+          <button type="submit" class="btn btn-primary">Send</button>
+        </form>
+        <div id="aiVoiceStatus" class="ai-voice-status"></div>
+      </section>
+    `;
+
+    const feed = document.getElementById("aiStudioFeed");
+    if (feed) feed.scrollTop = feed.scrollHeight;
+  }
+
+  function parseTimeMinutes(timeStr) {
+    const m = String(timeStr || "").trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+    if (!m) return null;
+    let hr = Number(m[1]);
+    const min = Number(m[2]);
+    const ampm = (m[3] || "").toUpperCase();
+    if (ampm === "PM" && hr < 12) hr += 12;
+    if (ampm === "AM" && hr === 12) hr = 0;
+    return hr * 60 + min;
+  }
+
+  function renderReminderPopup(item, user) {
+    const container = document.getElementById("reminderPopupContainer");
+    if (!container) return;
+    const key = `${item.kind}-${item.id}`;
+    if (container.querySelector(`[data-reminder-key="${key}"]`)) return;
+
+    const card = document.createElement("div");
+    card.className = "reminder-popup-card";
+    card.setAttribute("data-reminder-key", key);
+    card.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="badge badge-primary">${item.kind === "task" ? "Task Due Reminder" : "Scheduled Reminder"}</span>
+        <span style="font-size:0.75rem; color:var(--text-subtle);">${escapeHtml(item.time || item.dueDate || "Today")}</span>
+      </div>
+      <div style="font-weight:600; font-size:0.92rem;">${escapeHtml(item.title)}</div>
+      <div class="reminder-popup-actions">
+        ${
+          item.kind === "reminder"
+            ? `<button type="button" class="btn btn-secondary btn-sm" data-snooze-rem="${item.id}">Snooze 15m</button>
+               <button type="button" class="btn btn-primary btn-sm" data-dismiss-rem="${item.id}">Dismiss</button>`
+            : `<button type="button" class="btn btn-success btn-sm" data-complete-rem-task="${item.id}">Mark Done</button>
+               <button type="button" class="btn btn-secondary btn-sm" data-hide-rem="${key}">Later</button>`
+        }
+      </div>
+    `;
+    container.appendChild(card);
+
+    if (
+      user &&
+      user.desktopNotifEnabled &&
+      "Notification" in window &&
+      Notification.permission === "granted" &&
+      !sessionStorage.getItem(`desktop_sent_${key}`)
+    ) {
+      new Notification("GrowthTrack Reminder", { body: item.title });
+      sessionStorage.setItem(`desktop_sent_${key}`, "1");
+    }
+  }
+
+  function pollDueReminders() {
+    const user = getCurrentUser();
+    if (!user) return;
+    const now = new Date();
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const todayStr = isoDate(0);
+
+    const due = [];
+    db.reminders
+      .filter((r) => r.userId === user.id && r.isActive)
+      .forEach((r) => {
+        if (r.snoozedUntil && new Date(r.snoozedUntil) > now) return;
+        const rMin = parseTimeMinutes(r.remindAt);
+        if (rMin !== null && rMin <= nowMin) {
+          due.push({ kind: "reminder", id: r.id, title: r.title, time: r.remindAt });
+        }
+      });
+
+    const dailyMin = parseTimeMinutes(user.reminderTime);
+    if (dailyMin === null || nowMin >= dailyMin) {
+      db.tasks
+        .filter((t) => t.userId === user.id && t.status === "Pending" && t.dueDate <= todayStr)
+        .slice(0, 2)
+        .forEach((t) => due.push({ kind: "task", id: t.id, title: t.title, dueDate: t.dueDate }));
+    }
+
+    due.slice(0, 2).forEach((item) => {
+      const key = `${item.kind}-${item.id}`;
+      if (!sessionStorage.getItem(`dismissed_${key}`)) {
+        renderReminderPopup(item, user);
+      }
+    });
+  }
+
   /**
-   * Renders the dedicated Notifications page matching the sidebar Notifications item.
+   * Renders the dedicated Notifications & Timed Reminders page.
    * @param {Object} user - Current user.
    */
   function renderNotificationsPage(user) {
     const allUserNotifs = db.notifications.filter((n) => n.userId === user.id);
     const unreadCount = allUserNotifs.filter((n) => !n.isRead).length;
     const filtered = allUserNotifs.filter((n) => (notifFilter === "Unread" ? !n.isRead : true));
+    const userReminders = db.reminders.filter((r) => r.userId === user.id && r.isActive);
 
-    document.getElementById("pageTitle").textContent = "Notifications";
-    document.getElementById("pageSubtitle").textContent = "Reminders, companion encouragement, and unlocked milestones";
+    document.getElementById("pageTitle").textContent = "Notifications & Reminders";
+    document.getElementById("pageSubtitle").textContent = "Timed pop-ups, reminders, encouragement, and unlocked milestones";
 
     document.getElementById("pageContent").innerHTML = `
+      <section class="card" style="display:flex; flex-direction:column; gap:14px;">
+        <div class="section-header-row">
+          <h2 class="card-title">Schedule a Timed Reminder</h2>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="previewPopupBtn">Preview Pop-up</button>
+            <span class="badge badge-primary">${userReminders.length} Active</span>
+          </div>
+        </div>
+        <form id="addReminderForm" class="form-grid">
+          <div class="form-group">
+            <label class="form-label" for="remTitleInput">Reminder Message</label>
+            <input id="remTitleInput" type="text" class="form-control" placeholder="e.g., Evening DSA review" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="remTimeInput">Remind At</label>
+            <select id="remTimeInput" class="form-control">
+              ${["07:00 AM", "08:00 AM", "09:00 AM", "12:00 PM", "03:00 PM", "06:00 PM", "08:00 PM", "09:00 PM"]
+                .map((t) => `<option value="${t}">${t}</option>`)
+                .join("")}
+            </select>
+          </div>
+          <div class="form-group" style="justify-content:flex-end;">
+            <button type="submit" class="btn btn-primary">+ Add Reminder</button>
+          </div>
+        </form>
+        ${
+          userReminders.length
+            ? `<div class="item-list">
+                ${userReminders
+                  .map(
+                    (r) => `
+                  <div class="item-row soft">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                      <span class="badge badge-sky">${escapeHtml(r.remindAt)}</span>
+                      <span class="item-title">${escapeHtml(r.title)}</span>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss-rem="${r.id}">Dismiss</button>
+                  </div>`
+                  )
+                  .join("")}
+              </div>`
+            : ""
+        }
+      </section>
+
       <section class="card" style="display:flex; flex-direction:column; gap:18px;">
         <div class="section-header-row">
           <div style="display:flex; align-items:center; gap:10px;">
@@ -1285,22 +1809,42 @@
   }
 
   /**
-   * Renders Screen 6: Profile & Settings Screen with avatar customizer,
-   * form controls, Save Changes / Cancel, Dark Mode toggle, and Reset Demo Data.
+   * Renders the 4-Tab Profile & Settings screen (Profile, Reminders, AI & Voice, Security & Backup).
    * @param {Object} user - Current user.
    */
   function renderProfile(user) {
     const isDark = (localStorage.getItem(THEME_KEY) || "light") === "dark";
     const avatarBg = getAvatarGradient(user);
+    const logs = db.securityLogs.filter((l) => l.userId === user.id).slice(0, 8);
+    const userReminders = db.reminders.filter((r) => r.userId === user.id && r.isActive);
+    const maskedKey = decryptedAiCache[`key_${user.id}`] ? maskKeyPreview(decryptedAiCache[`key_${user.id}`]) : (user.aiApiKeyEnc ? "AES-GCM Stored" : "");
 
     document.getElementById("pageTitle").textContent = "Profile & Settings";
-    document.getElementById("pageSubtitle").textContent = "Customize your companion experience and account preferences";
+    document.getElementById("pageSubtitle").textContent = "Manage your profile, reminders, AI voice companion, and AES-GCM security";
 
     document.getElementById("pageContent").innerHTML = `
+      <section class="card" style="padding:12px 20px;">
+        <div class="underline-tabs" role="tablist">
+          ${[
+            ["profile", "Profile"],
+            ["reminders", "Reminders & Alerts"],
+            ["ai", "AI & Voice"],
+            ["security", "Security & Backup"],
+          ]
+            .map(
+              ([id, label]) =>
+                `<button type="button" class="underline-tab ${settingsTab === id ? "active" : ""}" data-settings-tab="${id}">${label}</button>`
+            )
+            .join("")}
+        </div>
+      </section>
+
+      ${
+        settingsTab === "profile"
+          ? `
       <section class="profile-layout">
         <div class="card">
           <div class="card-header"><h1 class="section-title" style="font-size:1.25rem;">Profile</h1></div>
-
           <div class="profile-main-grid">
             <div class="profile-avatar-col">
               <div class="profile-avatar-large" style="background:${avatarBg}; color:#fff;">
@@ -1308,27 +1852,15 @@
               </div>
               <button type="button" class="btn btn-secondary btn-sm" id="changePhotoBtn">Change Photo</button>
             </div>
-
             <form id="profileForm" style="display:flex; flex-direction:column; gap:14px;">
               <div class="form-group">
                 <label class="form-label" for="profName">Name</label>
                 <input id="profName" type="text" class="form-control" value="${escapeHtml(user.name)}" required>
               </div>
-
               <div class="form-group">
                 <label class="form-label" for="profEmail">Email</label>
                 <input id="profEmail" type="email" class="form-control" value="${escapeHtml(user.email)}" required>
               </div>
-
-              <div class="form-group">
-                <label class="form-label" for="profReminder">Daily Reminder Time</label>
-                <select id="profReminder" class="form-control">
-                  ${["07:00 AM", "08:00 AM", "09:00 AM", "12:00 PM", "06:00 PM", "09:00 PM"]
-                    .map((t) => `<option value="${t}" ${user.reminderTime === t ? "selected" : ""}>${t}</option>`)
-                    .join("")}
-                </select>
-              </div>
-
               <div class="form-group">
                 <label class="form-label" for="profMotivation">Motivation Type</label>
                 <select id="profMotivation" class="form-control">
@@ -1337,16 +1869,6 @@
                     .join("")}
                 </select>
               </div>
-
-              <div class="form-group">
-                <label class="form-label" for="profPassword">Password</label>
-                <div style="display:flex; align-items:center; gap:10px;">
-                  <input id="profPasswordMasked" type="password" class="form-control" value="••••••••" readonly aria-label="Current password masked">
-                  <button type="button" class="link-btn" id="toggleChangePwBtn" style="white-space:nowrap;">Change Password</button>
-                </div>
-                <input id="profPassword" type="password" class="form-control hidden" placeholder="Enter new password (leave blank to keep)" style="margin-top:6px;">
-              </div>
-
               <div class="profile-actions-row">
                 <button type="submit" class="btn btn-primary">Save Changes</button>
                 <button type="button" class="btn btn-secondary" id="profileCancelBtn">Cancel</button>
@@ -1354,10 +1876,8 @@
             </form>
           </div>
         </div>
-
         <div class="card" style="display:flex; flex-direction:column; gap:16px;">
-          <div class="card-header" style="margin-bottom:0;"><h2 class="card-title">Preferences &amp; Data</h2></div>
-
+          <div class="card-header" style="margin-bottom:0;"><h2 class="card-title">Appearance</h2></div>
           <div class="item-row soft">
             <div>
               <div class="item-title">Dark Mode</div>
@@ -1368,34 +1888,175 @@
               <span style="font-size:0.84rem; font-weight:600;">${isDark ? "On" : "Off"}</span>
             </label>
           </div>
-
-          <div style="padding:15px; border-radius:12px; background:var(--bg-lavender); font-size:0.86rem;">
-            <strong>Companion Tip:</strong> Your tone is <em>${escapeHtml(user.motivationType)}</em> with daily reminders at <em>${escapeHtml(user.reminderTime)}</em>.
-          </div>
-
-          <button id="resetDemoBtn" type="button" class="btn btn-secondary">Reset Demo Data</button>
         </div>
-      </section>
+      </section>`
+          : settingsTab === "reminders"
+          ? `
+      <section class="profile-layout">
+        <div class="card">
+          <div class="card-header"><h2 class="card-title">Reminder &amp; Pop-up Preferences</h2></div>
+          <form id="remindersSettingsForm" style="display:flex; flex-direction:column; gap:14px;">
+            <div class="form-group">
+              <label class="form-label" for="profReminder">Daily Reminder Time</label>
+              <select id="profReminder" class="form-control">
+                ${["07:00 AM", "08:00 AM", "09:00 AM", "12:00 PM", "03:00 PM", "06:00 PM", "09:00 PM"]
+                  .map((t) => `<option value="${t}" ${user.reminderTime === t ? "selected" : ""}>${t}</option>`)
+                  .join("")}
+              </select>
+            </div>
+            <div class="item-row soft">
+              <div>
+                <div class="item-title">Browser Desktop Pop-up Notifications</div>
+                <div class="item-desc">Show OS alerts in addition to in-app reminder pop-ups</div>
+              </div>
+              <label class="switch-control">
+                <input id="desktopNotifToggle" type="checkbox" ${user.desktopNotifEnabled ? "checked" : ""}>
+                <span style="font-size:0.84rem; font-weight:600;">${user.desktopNotifEnabled ? "On" : "Off"}</span>
+              </label>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button type="submit" class="btn btn-primary">Save Reminder Settings</button>
+              <button type="button" class="btn btn-secondary" id="allowBrowserAlertsBtn">Allow Browser Alerts</button>
+            </div>
+          </form>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Active Scheduled Reminders</h2>
+            <button type="button" class="btn btn-secondary btn-sm" data-nav="notifications">Manage</button>
+          </div>
+          <div class="item-list">
+            ${
+              userReminders.length
+                ? userReminders
+                    .map(
+                      (r) => `<div class="item-row soft"><span class="item-title">${escapeHtml(r.title)}</span><span class="badge badge-sky">${escapeHtml(r.remindAt)}</span></div>`
+                    )
+                    .join("")
+                : `<div class="empty-state">No custom reminders scheduled yet.</div>`
+            }
+          </div>
+        </div>
+      </section>`
+          : settingsTab === "ai"
+          ? `
+      <section class="profile-layout">
+        <div class="card">
+          <div class="card-header"><h2 class="card-title">Hybrid AI &amp; Voice Configuration</h2></div>
+          <form id="aiSettingsForm" style="display:flex; flex-direction:column; gap:14px;">
+            <div class="form-group">
+              <label class="form-label" for="aiProviderSelect">AI Engine Mode</label>
+              <select id="aiProviderSelect" class="form-control">
+                <option value="hybrid" ${(user.aiProvider || "hybrid") === "hybrid" ? "selected" : ""}>Built-in Hybrid Companion (No API Key Required)</option>
+                <option value="gemini" ${user.aiProvider === "gemini" ? "selected" : ""}>Google Gemini (with Hybrid Fallback)</option>
+                <option value="openai" ${user.aiProvider === "openai" ? "selected" : ""}>OpenAI GPT (with Hybrid Fallback)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="aiApiKeyInput">Optional API Key (AES-GCM Encrypted)</label>
+              <input id="aiApiKeyInput" type="password" class="form-control" placeholder="${maskedKey ? `Stored: ${escapeHtml(maskedKey)} (enter new key to replace)` : "Paste Gemini or OpenAI API key (optional)"}">
+              ${
+                user.aiApiKeyEnc
+                  ? `<label class="remember-label" style="margin-top:6px;"><input id="clearApiKeyChk" type="checkbox"><span>Remove stored encrypted API key</span></label>`
+                  : ""
+              }
+            </div>
+            <div class="item-row soft">
+              <div>
+                <div class="item-title">Spoken Voice Replies (Auto-Speak)</div>
+                <div class="item-desc">Speak AI answers aloud via browser speech synthesis</div>
+              </div>
+              <label class="switch-control">
+                <input id="voiceEnabledToggle" type="checkbox" ${user.voiceEnabled ? "checked" : ""}>
+                <span style="font-size:0.84rem; font-weight:600;">${user.voiceEnabled ? "On" : "Off"}</span>
+              </label>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button type="submit" class="btn btn-primary">Save AI &amp; Voice Settings</button>
+              <button type="button" class="btn btn-secondary" data-nav="ai">Open AI Studio</button>
+            </div>
+          </form>
+        </div>
+        <div class="card" style="background:var(--bg-lavender);">
+          <h2 class="card-title" style="margin-bottom:8px;">Voice &amp; Encryption Guarantee</h2>
+          <p style="font-size:0.86rem; color:var(--text-muted); line-height:1.5;">
+            API keys and AI conversation messages are encrypted at rest inside browser storage using Web Crypto <strong>AES-GCM</strong>. Built-in Hybrid mode works offline without sending data externally.
+          </p>
+        </div>
+      </section>`
+          : `
+      <section class="profile-layout">
+        <div class="card">
+          <div class="card-header"><h2 class="card-title">Password &amp; Data Backup</h2></div>
+          <form id="securitySettingsForm" style="display:flex; flex-direction:column; gap:14px;">
+            <div class="form-group">
+              <div style="display:flex; align-items:center; justify-content:space-between;">
+                <label class="form-label" for="profPassword">Password</label>
+                <button type="button" class="link-btn" id="toggleChangePwBtn">Change Password</button>
+              </div>
+              <input id="profPasswordMasked" type="password" class="form-control" value="••••••••" readonly>
+              <input id="profPassword" type="password" class="form-control hidden" placeholder="Enter new password (min 6 chars)" style="margin-top:6px;">
+              <div id="secStrengthText" style="font-size:0.75rem; color:var(--text-subtle);">AES-GCM encrypted store active.</div>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button type="submit" class="btn btn-primary">Update Password</button>
+              <button type="button" class="btn btn-secondary" id="exportJsonBackupBtn">Export Records (JSON)</button>
+              <button type="button" class="btn btn-secondary" id="resetDemoBtn">Reset Demo Data</button>
+            </div>
+          </form>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Recent Security Activity</h2>
+            <span class="badge badge-low">AES-GCM Active</span>
+          </div>
+          <div class="item-list">
+            ${
+              logs.length
+                ? logs
+                    .map(
+                      (l) => `
+                  <div class="item-row soft">
+                    <div>
+                      <div class="item-title" style="font-size:0.86rem;">${escapeHtml(l.details)}</div>
+                      <div class="item-desc">${escapeHtml(l.createdAt)}</div>
+                    </div>
+                    <span class="badge badge-primary">${escapeHtml(l.eventType)}</span>
+                  </div>`
+                    )
+                    .join("")
+                : `<div class="empty-state">No security events logged yet.</div>`
+            }
+          </div>
+        </div>
+      </section>`
+      }
     `;
   }
 
   /**
-   * Master render controller: toggles Auth vs App Shell, updates topbar/sidebar state,
+   * Master render controller: toggles Public Home vs Auth vs App Shell, updates topbar/sidebar state,
    * and renders the currently active page view.
    */
   function renderApp() {
     const user = getCurrentUser();
+    const homeView = document.getElementById("homeView");
     const authView = document.getElementById("authView");
     const appShell = document.getElementById("appShell");
+    const aiFab = document.getElementById("aiFabBtn");
 
     if (!user) {
-      authView.classList.remove("hidden");
+      if (homeView) homeView.classList.toggle("hidden", guestView !== "home");
+      authView.classList.toggle("hidden", guestView !== "auth");
       appShell.classList.add("hidden");
+      if (aiFab) aiFab.classList.add("hidden");
       return;
     }
 
+    if (homeView) homeView.classList.add("hidden");
     authView.classList.add("hidden");
     appShell.classList.remove("hidden");
+    if (aiFab) aiFab.classList.toggle("hidden", activePage === "ai");
 
     const topAvatar = document.getElementById("topUserAvatar");
     topAvatar.textContent = user.name[0].toUpperCase();
@@ -1407,11 +2068,13 @@
     });
 
     renderNotificationsBadgeAndDropdown(user.id);
+    renderAiDrawerFeed(user);
 
     if (activePage === "dashboard") renderDashboard(user);
     else if (activePage === "tasks") renderTasks(user);
     else if (activePage === "habits") renderHabits(user);
     else if (activePage === "achievements") renderAchievements(user);
+    else if (activePage === "ai") renderAiStudio(user);
     else if (activePage === "notifications") renderNotificationsPage(user);
     else if (activePage === "profile") renderProfile(user);
   }
@@ -1470,6 +2133,69 @@
       eyeBtn.innerHTML = reveal ? ICONS.eyeOff : ICONS.eye;
     });
 
+    // Public Home <-> Auth <-> Demo navigation
+    const enterAuth = (tab = "login") => {
+      guestView = "auth";
+      switchAuthTab(tab);
+      renderApp();
+    };
+    const enterDemo = () => {
+      const demo = db.users.find((u) => u.email === "roshini@example.com") || db.users[0];
+      if (demo) {
+        sessionStorage.removeItem(TEMP_SESSION_KEY);
+        db.sessionUserId = demo.id;
+        logSecurityEvent(demo.id, "login", "Signed in via One-Click Demo Login");
+        saveState(db);
+        activePage = "dashboard";
+        renderApp();
+        pollDueReminders();
+        showToast(`Signed in as ${demo.name}`, "success");
+      }
+    };
+    document.getElementById("homeSignInBtn")?.addEventListener("click", () => enterAuth("login"));
+    document.getElementById("homeGetStartedBtn")?.addEventListener("click", () => enterAuth("register"));
+    document.getElementById("homeDemoBtn")?.addEventListener("click", enterDemo);
+    document.getElementById("homeDemoHeroBtn")?.addEventListener("click", enterDemo);
+    document.getElementById("authBackHomeBtn")?.addEventListener("click", () => {
+      guestView = "home";
+      renderApp();
+    });
+    document.getElementById("welcomeViewBtn")?.addEventListener("click", () => {
+      sessionStorage.removeItem(TEMP_SESSION_KEY);
+      db.sessionUserId = null;
+      guestView = "home";
+      saveState(db);
+      renderApp();
+    });
+
+    // Floating AI Drawer controls
+    const aiDrawer = document.getElementById("aiDrawer");
+    document.getElementById("aiFabBtn")?.addEventListener("click", () => {
+      aiDrawer?.classList.toggle("open");
+    });
+    document.getElementById("aiDrawerCloseBtn")?.addEventListener("click", () => {
+      aiDrawer?.classList.remove("open");
+    });
+    document.getElementById("aiDrawerForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const user = getCurrentUser();
+      const input = document.getElementById("aiDrawerInput");
+      if (!user || !input) return;
+      const val = input.value;
+      input.value = "";
+      handleAiPrompt(user, val);
+    });
+    document.getElementById("aiDrawerMicBtn")?.addEventListener("click", () => {
+      const user = getCurrentUser();
+      const mic = document.getElementById("aiDrawerMicBtn");
+      const input = document.getElementById("aiDrawerInput");
+      if (!user || !mic || !input) return;
+      startVoiceInput(mic, input, null, (transcript) => {
+        input.value = "";
+        handleAiPrompt(user, transcript);
+      });
+    });
+
     // Forgot Password helper
     document.getElementById("forgotPasswordBtn").addEventListener("click", () => {
       showToast("Demo account: roshini@example.com / password123", "info");
@@ -1493,9 +2219,11 @@
         db.sessionUserId = null;
         sessionStorage.setItem(TEMP_SESSION_KEY, String(user.id));
       }
+      logSecurityEvent(user.id, "login", "Signed in via email/password");
       saveState(db);
       activePage = "dashboard";
       renderApp();
+      pollDueReminders();
     });
 
     // Create Account submission
@@ -1506,6 +2234,10 @@
       const password = document.getElementById("regPassword").value;
       if (!name || !email || !password) {
         showToast("Please fill in all fields.", "error");
+        return;
+      }
+      if (password.length < 6) {
+        showToast("Password must be at least 6 characters long.", "error");
         return;
       }
       if (db.users.some((u) => u.email === email)) {
@@ -1520,6 +2252,10 @@
         reminderTime: "08:00 AM",
         motivationType: "Positive & Friendly",
         avatarStyle: "lavender",
+        aiProvider: "hybrid",
+        aiApiKeyEnc: "",
+        voiceEnabled: true,
+        desktopNotifEnabled: false,
       };
       db.users.push(newUser);
       db.notifications.unshift({
@@ -1530,6 +2266,7 @@
         createdAt: isoDate(0),
         isRead: false,
       });
+      logSecurityEvent(newUser.id, "register", "Account created with AES-GCM encrypted AI store");
       db.sessionUserId = newUser.id;
       saveState(db);
       activePage = "dashboard";
@@ -1538,22 +2275,13 @@
     });
 
     // One-Click Demo Login
-    document.getElementById("demoLoginBtn").addEventListener("click", () => {
-      const demo = db.users.find((u) => u.email === "roshini@example.com") || db.users[0];
-      if (demo) {
-        sessionStorage.removeItem(TEMP_SESSION_KEY);
-        db.sessionUserId = demo.id;
-        saveState(db);
-        activePage = "dashboard";
-        renderApp();
-        showToast(`Signed in as ${demo.name}`, "success");
-      }
-    });
+    document.getElementById("demoLoginBtn").addEventListener("click", enterDemo);
 
     // Sign Out
     document.getElementById("logoutBtn").addEventListener("click", () => {
       sessionStorage.removeItem(TEMP_SESSION_KEY);
       db.sessionUserId = null;
+      guestView = "auth";
       saveState(db);
       renderApp();
     });
@@ -1843,6 +2571,192 @@
         activePage = "dashboard";
         renderApp();
         showToast("Demo data restored!", "info");
+        return;
+      }
+
+      // Settings tabs
+      const settingsTabBtn = e.target.closest("[data-settings-tab]");
+      if (settingsTabBtn) {
+        settingsTab = settingsTabBtn.getAttribute("data-settings-tab");
+        renderApp();
+        return;
+      }
+
+      // Open AI Drawer
+      if (e.target.closest("[data-open-ai-drawer]")) {
+        document.getElementById("aiDrawer")?.classList.add("open");
+        return;
+      }
+
+      // AI Studio controls
+      if (e.target.closest("#aiStudioMicBtn")) {
+        const mic = document.getElementById("aiStudioMicBtn");
+        const input = document.getElementById("aiStudioInput");
+        const statusEl = document.getElementById("aiVoiceStatus");
+        if (mic && input) {
+          startVoiceInput(mic, input, statusEl, (transcript) => {
+            input.value = "";
+            handleAiPrompt(user, transcript);
+          });
+        }
+        return;
+      }
+      const aiChip = e.target.closest("[data-ai-chip]");
+      if (aiChip) {
+        handleAiPrompt(user, aiChip.getAttribute("data-ai-chip"));
+        return;
+      }
+      if (e.target.closest("#toggleAutoSpeakBtn")) {
+        user.voiceEnabled = !user.voiceEnabled;
+        saveState(db);
+        renderApp();
+        return;
+      }
+      if (e.target.closest("#clearAiHistoryBtn")) {
+        db.aiMessages = db.aiMessages.filter((m) => m.userId !== user.id);
+        saveState(db);
+        showToast("AI conversation cleared.", "info");
+        renderApp();
+        return;
+      }
+      const speakBtn = e.target.closest("[data-speak-ai]");
+      if (speakBtn) {
+        const mid = Number(speakBtn.getAttribute("data-speak-ai"));
+        const msg = db.aiMessages.find((m) => m.id === mid);
+        if (msg) {
+          const text = decryptedAiCache[mid] || msg.contentEnc;
+          speakAiReply(text);
+        }
+        return;
+      }
+      const addTaskFromAi = e.target.closest("[data-ai-add-task]");
+      if (addTaskFromAi) {
+        const mid = Number(addTaskFromAi.getAttribute("data-ai-add-task"));
+        const msg = db.aiMessages.find((m) => m.id === mid);
+        if (msg && msg.suggestedPayload) {
+          db.tasks.unshift({
+            id: db.nextId++,
+            userId: user.id,
+            title: msg.suggestedPayload.title,
+            description: msg.suggestedPayload.description || "",
+            priority: msg.suggestedPayload.priority || "Medium",
+            dueDate: msg.suggestedPayload.dueDate || isoDate(0),
+            status: "Pending",
+          });
+          saveState(db);
+          showToast(`Added task '${msg.suggestedPayload.title}'!`, "success");
+          addTaskFromAi.disabled = true;
+          addTaskFromAi.textContent = "✓ Added to Tasks";
+        }
+        return;
+      }
+      const addHabitFromAi = e.target.closest("[data-ai-add-habit]");
+      if (addHabitFromAi) {
+        const mid = Number(addHabitFromAi.getAttribute("data-ai-add-habit"));
+        const msg = db.aiMessages.find((m) => m.id === mid);
+        if (msg && msg.suggestedPayload) {
+          db.habits.push({
+            id: db.nextId++,
+            userId: user.id,
+            name: msg.suggestedPayload.name,
+            description: msg.suggestedPayload.description || "",
+            frequency: msg.suggestedPayload.frequency || "Daily",
+            completions: [],
+          });
+          saveState(db);
+          showToast(`Added habit '${msg.suggestedPayload.name}'!`, "success");
+          addHabitFromAi.disabled = true;
+          addHabitFromAi.textContent = "✓ Added to Habits";
+        }
+        return;
+      }
+
+      // Reminder Pop-up & Desktop Permission buttons
+      if (e.target.closest("#previewPopupBtn")) {
+        renderReminderPopup(
+          { kind: "task", id: 0, title: "Preview: Stay consistent with your daily plan!", dueDate: "Now" },
+          user
+        );
+        return;
+      }
+      if (e.target.closest("#allowBrowserAlertsBtn")) {
+        if ("Notification" in window) {
+          Notification.requestPermission().then((perm) => {
+            showToast(`Browser notifications: ${perm}`, perm === "granted" ? "success" : "info");
+          });
+        } else {
+          showToast("Browser Notification API is not supported here.", "info");
+        }
+        return;
+      }
+      const snoozeBtn = e.target.closest("[data-snooze-rem]");
+      if (snoozeBtn) {
+        const rid = Number(snoozeBtn.getAttribute("data-snooze-rem"));
+        const rem = db.reminders.find((r) => r.id === rid && r.userId === user.id);
+        if (rem) {
+          rem.snoozedUntil = new Date(Date.now() + 15 * 60000).toISOString();
+          saveState(db);
+        }
+        snoozeBtn.closest(".reminder-popup-card")?.remove();
+        showToast("Reminder snoozed for 15 minutes.", "info");
+        return;
+      }
+      const dismissRemBtn = e.target.closest("[data-dismiss-rem]");
+      if (dismissRemBtn) {
+        const rid = Number(dismissRemBtn.getAttribute("data-dismiss-rem"));
+        const rem = db.reminders.find((r) => r.id === rid && r.userId === user.id);
+        if (rem) rem.isActive = false;
+        saveState(db);
+        dismissRemBtn.closest(".reminder-popup-card")?.remove();
+        if (activePage === "notifications" || activePage === "profile") renderApp();
+        return;
+      }
+      const compTaskRemBtn = e.target.closest("[data-complete-rem-task]");
+      if (compTaskRemBtn) {
+        const tid = Number(compTaskRemBtn.getAttribute("data-complete-rem-task"));
+        const task = db.tasks.find((t) => t.id === tid && t.userId === user.id);
+        if (task) {
+          task.status = "Completed";
+          evaluateAchievements(user.id);
+          saveState(db);
+          showToast(`Completed '${task.title}'!`, "success");
+        }
+        compTaskRemBtn.closest(".reminder-popup-card")?.remove();
+        renderApp();
+        return;
+      }
+      const hideRemBtn = e.target.closest("[data-hide-rem]");
+      if (hideRemBtn) {
+        const key = hideRemBtn.getAttribute("data-hide-rem");
+        sessionStorage.setItem(`dismissed_${key}`, "1");
+        hideRemBtn.closest(".reminder-popup-card")?.remove();
+        return;
+      }
+
+      // Export JSON Backup
+      if (e.target.closest("#exportJsonBackupBtn")) {
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          user: { name: user.name, email: user.email, reminderTime: user.reminderTime, motivationType: user.motivationType },
+          tasks: db.tasks.filter((t) => t.userId === user.id),
+          habits: db.habits.filter((h) => h.userId === user.id),
+          achievements: db.achievements.filter((a) => a.userId === user.id),
+          reminders: db.reminders.filter((r) => r.userId === user.id),
+          aiMessages: db.aiMessages
+            .filter((m) => m.userId === user.id)
+            .map((m) => ({ role: m.role, content: decryptedAiCache[m.id] || m.contentEnc, createdAt: m.createdAt })),
+        };
+        logSecurityEvent(user.id, "export_data", "Exported user records backup (JSON)");
+        saveState(db);
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "growthtrack_backup.json";
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast("Backup exported as JSON!", "success");
+        renderApp();
       }
     });
 
@@ -1914,13 +2828,34 @@
         saveState(db);
         closeModal();
         renderApp();
+      } else if (e.target.id === "aiStudioForm") {
+        e.preventDefault();
+        const input = document.getElementById("aiStudioInput");
+        if (!input) return;
+        const val = input.value;
+        input.value = "";
+        handleAiPrompt(user, val);
+      } else if (e.target.id === "addReminderForm") {
+        e.preventDefault();
+        const title = document.getElementById("remTitleInput").value.trim();
+        const remindAt = document.getElementById("remTimeInput").value;
+        if (!title) return;
+        db.reminders.unshift({
+          id: db.nextId++,
+          userId: user.id,
+          title,
+          remindAt,
+          snoozedUntil: "",
+          isActive: true,
+        });
+        saveState(db);
+        showToast("Custom reminder scheduled!", "success");
+        renderApp();
       } else if (e.target.id === "profileForm") {
         e.preventDefault();
         const name = document.getElementById("profName").value.trim();
         const email = document.getElementById("profEmail").value.trim().toLowerCase();
-        const reminderTime = document.getElementById("profReminder").value;
         const motivationType = document.getElementById("profMotivation").value;
-        const newPassword = document.getElementById("profPassword")?.value.trim() || "";
 
         if (!name || !email) {
           showToast("Name and email cannot be empty.", "error");
@@ -1932,12 +2867,60 @@
         }
         user.name = name;
         user.email = email;
-        user.reminderTime = reminderTime;
         user.motivationType = motivationType;
-        if (newPassword) user.password = newPassword;
         saveState(db);
-        showToast("Profile & settings saved successfully!", "success");
+        showToast("Profile saved successfully!", "success");
         renderApp();
+      } else if (e.target.id === "remindersSettingsForm") {
+        e.preventDefault();
+        user.reminderTime = document.getElementById("profReminder").value;
+        user.desktopNotifEnabled = Boolean(document.getElementById("desktopNotifToggle")?.checked);
+        saveState(db);
+        showToast("Reminder settings saved!", "success");
+        renderApp();
+      } else if (e.target.id === "aiSettingsForm") {
+        e.preventDefault();
+        user.aiProvider = document.getElementById("aiProviderSelect").value;
+        user.voiceEnabled = Boolean(document.getElementById("voiceEnabledToggle")?.checked);
+        const clearKey = Boolean(document.getElementById("clearApiKeyChk")?.checked);
+        const rawKey = document.getElementById("aiApiKeyInput")?.value.trim() || "";
+        if (clearKey) {
+          user.aiApiKeyEnc = "";
+          delete decryptedAiCache[`key_${user.id}`];
+          logSecurityEvent(user.id, "api_key_cleared", "Cleared encrypted API key");
+          saveState(db);
+          showToast("AI & Voice settings saved!", "success");
+          renderApp();
+        } else if (rawKey) {
+          decryptedAiCache[`key_${user.id}`] = rawKey;
+          encryptAesGcm(rawKey).then((enc) => {
+            user.aiApiKeyEnc = enc;
+            logSecurityEvent(user.id, "api_key_saved", `Encrypted ${user.aiProvider} API key via AES-GCM`);
+            saveState(db);
+            showToast("AI & Voice settings saved (key encrypted)!", "success");
+            renderApp();
+          });
+        } else {
+          saveState(db);
+          showToast("AI & Voice settings saved!", "success");
+          renderApp();
+        }
+      } else if (e.target.id === "securitySettingsForm") {
+        e.preventDefault();
+        const newPassword = document.getElementById("profPassword")?.value.trim() || "";
+        if (newPassword) {
+          if (newPassword.length < 6) {
+            showToast("Password must be at least 6 characters.", "error");
+            return;
+          }
+          user.password = newPassword;
+          logSecurityEvent(user.id, "password_change", "Password updated in browser workspace");
+          saveState(db);
+          showToast("Password updated successfully!", "success");
+          renderApp();
+        } else {
+          showToast("Enter a new password to update.", "info");
+        }
       }
     });
 
@@ -1961,6 +2944,17 @@
           input.focus();
           input.setSelectionRange(pos, pos);
         }
+      } else if (e.target.id === "profPassword") {
+        const hint = document.getElementById("secStrengthText");
+        if (hint) {
+          const pw = e.target.value;
+          let s = 0;
+          if (pw.length >= 8) s++;
+          if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) s++;
+          if (/\d/.test(pw)) s++;
+          if (/[^A-Za-z0-9]/.test(pw)) s++;
+          hint.textContent = pw ? `Password strength: ${s <= 1 ? "Weak" : s <= 2 ? "Fair" : "Strong"}` : "AES-GCM encrypted store active.";
+        }
       }
     });
 
@@ -1973,5 +2967,7 @@
     });
 
     renderApp();
+    if (getCurrentUser()) pollDueReminders();
+    setInterval(pollDueReminders, 60000);
   });
 })();

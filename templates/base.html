@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token }}">
   <title>{% block title %}Smart Task &amp; Habit Tracker{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,11 +16,11 @@
   </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
-<body>
+<body data-authenticated="1" data-voice-enabled="{{ 1 if user and user.voice_enabled else 0 }}">
   <div class="app-shell">
     <div id="sidebarOverlay" class="sidebar-overlay"></div>
 
-    <!-- Left Navigation Sidebar (Mockup-aligned Feather Icons) -->
+    <!-- Left Navigation Sidebar -->
     <aside id="sidebar" class="sidebar">
       <div class="sidebar-brand">
         <div class="brand-logo" aria-hidden="true">
@@ -63,7 +64,14 @@
           </span>
         </a>
 
-        <a href="/notifications" class="nav-item {% if active_page == 'notifications' %}active{% endif %}">
+        <a href="{{ url_for('ai_assistant') }}" class="nav-item {% if active_page == 'ai' %}active{% endif %}">
+          <span class="nav-item-main">
+            <svg class="feather-icon" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line></svg>
+            <span>AI Assistant</span>
+          </span>
+        </a>
+
+        <a href="{{ url_for('notifications') }}" class="nav-item {% if active_page == 'notifications' %}active{% endif %}">
           <span class="nav-item-main">
             <svg class="feather-icon" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
             <span>Notifications</span>
@@ -76,12 +84,18 @@
         <a href="{{ url_for('profile') }}" class="nav-item {% if active_page in ['profile', 'settings'] %}active{% endif %}">
           <span class="nav-item-main">
             <svg class="feather-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-            <span>Profile &amp; Settings</span>
+            <span>Settings</span>
           </span>
         </a>
       </nav>
 
       <div class="sidebar-footer">
+        <a href="{{ url_for('home') }}" class="nav-item">
+          <span class="nav-item-main">
+            <svg class="feather-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+            <span>Welcome Page</span>
+          </span>
+        </a>
         <a href="{{ url_for('logout') }}" class="nav-item">
           <span class="nav-item-main">
             <svg class="feather-icon" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
@@ -134,7 +148,7 @@
                 <div class="empty-state" style="padding: 16px;">No notifications yet.</div>
                 {% endfor %}
               </div>
-              <a href="/notifications" class="notif-footer-link">View all notifications</a>
+              <a href="{{ url_for('notifications') }}" class="notif-footer-link">View all notifications</a>
             </div>
           </div>
 
@@ -150,6 +164,44 @@
       </main>
     </div>
   </div>
+
+  <!-- Floating AI Voice & Chat Companion Widget (available on all authenticated views) -->
+  {% if active_page != 'ai' %}
+  <button id="aiFabBtn" type="button" class="ai-fab" title="Ask or Speak with AI Assistant" aria-label="Open AI Assistant">
+    <svg class="feather-icon" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line></svg>
+    <span>AI Companion</span>
+  </button>
+
+  <aside id="aiDrawer" class="ai-drawer" aria-label="AI Voice Companion">
+    <div class="ai-drawer-header">
+      <div>
+        <div style="font-weight:700; font-size:0.98rem;">GrowthTrack AI</div>
+        <div style="font-size:0.74rem; color:var(--text-muted);">Ask queries, brainstorm, or speak</div>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <a href="{{ url_for('ai_assistant') }}" class="btn btn-secondary btn-sm">Full View</a>
+        <button id="aiDrawerCloseBtn" type="button" class="btn-ghost" aria-label="Close AI Companion">
+          <svg class="feather-icon sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+    </div>
+    <div id="aiDrawerFeed" class="ai-drawer-feed">
+      <div class="ai-bubble assistant">
+        <div class="ai-bubble-text">Hi {{ user.name.split()[0] }}! Ask me what to prioritize today, request ideas, or tap the mic to speak.</div>
+      </div>
+    </div>
+    <form id="aiDrawerForm" class="ai-input-bar" style="padding:12px; border-top:1px solid var(--border-color);">
+      <button id="aiDrawerMicBtn" type="button" class="icon-btn" title="Voice Input" aria-label="Speak with AI">
+        <svg class="feather-icon sm" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path></svg>
+      </button>
+      <input id="aiDrawerInput" type="text" class="form-control" placeholder="Ask or speak..." autocomplete="off">
+      <button type="submit" class="btn btn-primary btn-sm">Ask</button>
+    </form>
+  </aside>
+  {% endif %}
+
+  <!-- Live Reminder Pop-up Card -->
+  <div id="reminderPopupContainer" class="reminder-popup-container" aria-live="polite"></div>
 
   <!-- Flash Toast Messages -->
   {% with messages = get_flashed_messages(with_categories=true) %}

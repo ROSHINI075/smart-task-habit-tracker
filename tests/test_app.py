@@ -72,8 +72,13 @@ class SmartTrackerTestCase(unittest.TestCase):
     # Authentication & Session Tests
     # ------------------------------------------------------------------
 
-    def test_unauthenticated_redirects(self):
-        for route in ["/", "/dashboard", "/tasks", "/habits", "/achievements", "/notifications", "/profile"]:
+    def test_unauthenticated_redirects_and_public_home(self):
+        # Root '/' renders the public landing Home Page for guests
+        home_resp = self.client.get("/", follow_redirects=False)
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertIn(b"Become Better Than Yesterday", home_resp.data)
+
+        for route in ["/dashboard", "/tasks", "/habits", "/achievements", "/ai", "/notifications", "/profile"]:
             resp = self.client.get(route, follow_redirects=False)
             self.assertEqual(resp.status_code, 302, f"Expected redirect for {route}")
             self.assertIn("/auth", resp.location)
@@ -477,6 +482,78 @@ class SmartTrackerTestCase(unittest.TestCase):
         )
         self.assertEqual(relogin.status_code, 302)
         self.assertIn("/dashboard", relogin.location)
+
+    # ------------------------------------------------------------------
+    # Security, Hybrid AI, Reminders & Export Tests
+    # ------------------------------------------------------------------
+
+    def test_security_encryption_and_csrf(self):
+        import security
+
+        secret = "sk-test-1234567890abcdef"
+        enc = security.encrypt_text(secret)
+        self.assertTrue(enc.startswith("enc:v1:"))
+        self.assertNotIn(secret, enc)
+        self.assertEqual(security.decrypt_text(enc), secret)
+
+        # Tampered ciphertext fails MAC verification cleanly
+        tampered = enc[:-4] + ("AAAA" if not enc.endswith("AAAA") else "BBBB")
+        self.assertEqual(security.decrypt_text(tampered), "")
+        self.assertEqual(security.mask_api_key(secret), "sk-t••••••cdef")
+
+        # CSRF enforcement rejects missing token when enabled
+        tracker_app.app.config["ENFORCE_CSRF_IN_TESTS"] = True
+        try:
+            resp = self.client.post("/auth", data={"action": "demo"})
+            self.assertEqual(resp.status_code, 403)
+        finally:
+            tracker_app.app.config["ENFORCE_CSRF_IN_TESTS"] = False
+
+    def test_ai_chat_reminders_and_export(self):
+        self._register_user()
+        user_id = self._get_user_id("alex@example.com")
+
+        # Hybrid AI chat stores encrypted history and returns task suggestion
+        ai_resp = self.client.post(
+            "/api/ai/chat",
+            json={"message": "Give me study ideas"},
+        )
+        self.assertEqual(ai_resp.status_code, 200)
+        payload = ai_resp.get_json()
+        self.assertIn("reply", payload)
+        self.assertEqual(payload["suggested_type"], "task")
+
+        conn = database.get_db_connection()
+        row = conn.execute(
+            "SELECT content_enc FROM ai_messages WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+            (user_id,),
+        ).fetchone()
+        conn.close()
+        self.assertTrue(row["content_enc"].startswith("enc:v1:"))
+
+        # Custom reminder create, due check, snooze, and dismiss
+        self.client.post(
+            "/reminders",
+            data={"title": "Test due reminder", "remind_at": "00:00"},
+            follow_redirects=False,
+        )
+        due_resp = self.client.get("/api/reminders/due")
+        self.assertEqual(due_resp.status_code, 200)
+        due_items = [d for d in due_resp.get_json()["due"] if d["kind"] == "reminder"]
+        self.assertGreaterEqual(len(due_items), 1)
+        rid = due_items[0]["id"]
+
+        snooze_resp = self.client.post(f"/api/reminders/{rid}/snooze")
+        self.assertEqual(snooze_resp.status_code, 200)
+        dismiss_resp = self.client.post(f"/api/reminders/{rid}/dismiss", headers={"Accept": "application/json"})
+        self.assertEqual(dismiss_resp.status_code, 200)
+
+        # Export JSON excludes password hash & logs audit event
+        export_resp = self.client.get("/api/export")
+        self.assertEqual(export_resp.status_code, 200)
+        export_data = export_resp.get_json()
+        self.assertNotIn("password_hash", export_data["user"])
+        self.assertGreaterEqual(len(export_data["ai_messages"]), 2)
 
 
 if __name__ == "__main__":

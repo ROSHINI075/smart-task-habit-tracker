@@ -62,6 +62,7 @@
       <!-- Check-in Button & Action Menu -->
       <div class="item-actions">
         <form method="POST" action="{{ url_for('toggle_habit', habit_id=h.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button type="submit" class="btn btn-sm {% if h.completed_today %}btn-success{% else %}btn-primary{% endif %}">
             {% if h.completed_today %}
             <svg class="feather-icon sm" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
@@ -90,6 +91,7 @@
               <span>Edit Habit</span>
             </button>
             <form method="POST" action="{{ url_for('delete_habit', habit_id=h.id) }}" onsubmit="return confirm('Remove this habit?');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button type="submit" class="action-menu-item danger">
                 <svg class="feather-icon sm" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 <span>Delete</span>
@@ -136,6 +138,7 @@
     </div>
 
     <form method="POST" action="{{ url_for('habits') }}" class="form-grid" style="grid-template-columns: 1fr;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-group">
         <label class="form-label" for="addHabitNameInput">Habit Name</label>
         <input id="addHabitNameInput" type="text" name="name" class="form-control" placeholder="e.g., Drink Water" required>
@@ -171,6 +174,7 @@
     </div>
 
     <form id="editHabitForm" method="POST" action="" class="form-grid" style="grid-template-columns: 1fr;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-group">
         <label class="form-label" for="editHabitName">Habit Name</label>
         <input id="editHabitName" type="text" name="name" class="form-control" required>
